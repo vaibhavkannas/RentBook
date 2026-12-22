@@ -33,7 +33,7 @@ export type HistoryEntry = {
   title: string;
   /** One line for each field the save changed. */
   lines: string[];
-  /** When and by whom: "3 Nov, 3:00 pm · by you". */
+  /** When and by whom: "3 Nov, 3:00 pm · by you", with the year when it is not this year. */
   meta: string;
 };
 
@@ -110,9 +110,14 @@ function moveOutDay(rows: readonly TenancyLogItem[]): { row: TenancyLogItem; day
 const openedAgain = (row: TenancyLogItem) =>
   row.field === "Move-out date" && row.oldValue !== "" && row.newValue === "";
 
-function toEntry(rows: readonly TenancyLogItem[], names: ReadonlyMap<string, string>, viewerEmail: string | null | undefined): HistoryEntry {
+function toEntry(
+  rows: readonly TenancyLogItem[],
+  names: ReadonlyMap<string, string>,
+  viewerEmail: string | null | undefined,
+  now: Date,
+): HistoryEntry {
   const [first] = rows;
-  const when = indiaDayKey(first.savedAt) === null ? "Time not recorded" : formatSavedAt(first.savedAt);
+  const when = indiaDayKey(first.savedAt) === null ? "Time not recorded" : formatSavedAt(first.savedAt, now);
   const meta = `${when} · ${whoText(first.changedBy, viewerEmail)}`;
   if (first.action === null) {
     return { kind: "other", title: first.field === "" ? "Change recorded." : `Change recorded: ${first.field}.`, lines: [], meta };
@@ -149,16 +154,17 @@ function toEntry(rows: readonly TenancyLogItem[], names: ReadonlyMap<string, str
  * The History of one portion: `items` are its rows of the Tenancy Log, newest first (see readTenancyHistory); `names` says
  * who each tenancy id was (the page's tenancies), `viewerEmail` is the signed-in person ("by you"). One entry for each save,
  * newest first; the rows of a save keep the order they were written in, so an Added entry comes before the Closed one it ended.
- * Phone and Notes are only ever said to have changed.
+ * Phone and Notes are only ever said to have changed. A save made in another year than `now` says its year.
  */
 export function historyEntries(
   items: readonly TenancyLogItem[],
   names: ReadonlyMap<string, string>,
   viewerEmail: string | null | undefined,
+  now: Date = new Date(),
 ): HistoryList {
   const groups = groupRows(inWrittenOrder(items));
   return {
-    entries: groups.slice(0, HISTORY_SHOWN_LIMIT).map((rows) => toEntry(rows, names, viewerEmail)),
+    entries: groups.slice(0, HISTORY_SHOWN_LIMIT).map((rows) => toEntry(rows, names, viewerEmail, now)),
     older: Math.max(0, groups.length - HISTORY_SHOWN_LIMIT),
   };
 }

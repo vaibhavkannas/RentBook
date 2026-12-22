@@ -46,18 +46,34 @@ export function formatDay(iso: string): string {
   return `${day} ${monthName(month, false)} ${year}`;
 }
 
-const savedAt = new Intl.DateTimeFormat("en-IN", {
+const SAVED_AT_PARTS = {
   timeZone: APP_TIME_ZONE,
   day: "numeric",
   month: "short",
   hour: "numeric",
   minute: "2-digit",
+} as const;
+const savedAt = new Intl.DateTimeFormat("en-IN", SAVED_AT_PARTS);
+const savedAtWithYear = new Intl.DateTimeFormat("en-IN", { ...SAVED_AT_PARTS, year: "numeric" });
+
+const dayInZone = new Intl.DateTimeFormat("en-CA", {
+  timeZone: APP_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
 });
 
-/** "2026-10-05T04:30:00.000Z" -> "5 Oct, 10:00 am" (India time). */
-export function formatSavedAt(iso: string): string {
+/** The year a moment falls in, in the app's time zone. */
+const yearInZone = (date: Date) => dayInZone.format(date).slice(0, 4);
+
+/**
+ * "2026-10-05T04:30:00.000Z" -> "5 Oct, 10:00 am" (India time), and "5 Oct 2026, 10:00 am" when `now` is in another year,
+ * so the same day of two years never reads the same. Text that is not a time is returned unchanged.
+ */
+export function formatSavedAt(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : savedAt.format(date);
+  if (Number.isNaN(date.getTime())) return iso;
+  return (yearInZone(date) === yearInZone(now) ? savedAt : savedAtWithYear).format(date);
 }
 
 /**
@@ -75,13 +91,6 @@ function readSavedAt(iso: string): Date | null {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? null : date;
 }
-
-const dayInZone = new Intl.DateTimeFormat("en-CA", {
-  timeZone: APP_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 /**
  * The calendar day (YYYY-MM-DD) a saved-at time falls on in the app's time zone: "2026-10-15T19:00:00Z" -> "2026-10-16",

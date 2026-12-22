@@ -100,6 +100,8 @@ const asMember = () => mocks.getViewer.mockResolvedValue({ email: "member@exampl
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The times below are of 2026 and are shown without their year, so the clock stands in that year.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-17T06:30:00Z") });
   captureLogs();
   saved = Object.fromEntries(SETTING_NAMES.map((name) => [name, process.env[name]]));
   setEnv(ENV);
@@ -114,6 +116,7 @@ afterEach(() => {
     else process.env[name] = value;
   }
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("who sees Diagnostics", () => {

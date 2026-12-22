@@ -45,13 +45,14 @@ export function phoneHref(phone: string): string | null {
   return `tel:${/^\D*\+/.test(first) ? "+" : ""}${first.replace(/\D/g, "")}`;
 }
 
-/** "owner@example.com · 5 Oct, 10:00 am" (India time). */
-export function lastUpdatedText(t: Pick<Tenancy, "updatedBy" | "updatedAt">): string {
+/** "owner@example.com · 5 Oct, 10:00 am" (India time), with the year when it is not the year of `now`. */
+export function lastUpdatedText(t: Pick<Tenancy, "updatedBy" | "updatedAt">, now: Date = new Date()): string {
   const by = t.updatedBy.trim();
   const at = t.updatedAt.trim();
   if (by === "" && at === "") return "Not recorded";
   if (at === "") return by;
-  return by === "" ? formatSavedAt(at) : `${by} · ${formatSavedAt(at)}`;
+  const when = formatSavedAt(at, now);
+  return by === "" ? when : `${by} · ${when}`;
 }
 
 /** Under "What happened to the advance?" in the move-out form. */

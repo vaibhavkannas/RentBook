@@ -15,6 +15,8 @@ import type { TenancyLogItem } from "@/lib/sheets/tenancy-log-store";
 // plain words. Pure, so it is tried with odd and hand-edited rows too.
 
 const SAVED_AT = "2026-11-03T09:30:00.000Z";
+/** The clock of these tests, so a time of 2026 is one of this year whenever they run. */
+const NOW = new Date("2026-12-22T06:30:00Z");
 const NAMES = new Map([
   ["t-1", "Asha"],
   ["t-0", "Esha"],
@@ -35,7 +37,7 @@ const item = (overrides: Partial<TenancyLogItem> = {}): TenancyLogItem => ({
 /** The rows of one save, as the tab holds them (oldest first); the function is given them newest first. */
 const newestFirst = (...rows: TenancyLogItem[]) => [...rows].reverse();
 
-const one = (rows: TenancyLogItem[], viewer: string | null = "owner@example.com") => historyEntries(newestFirst(...rows), NAMES, viewer).entries;
+const one = (rows: TenancyLogItem[], viewer: string | null = "owner@example.com") => historyEntries(newestFirst(...rows), NAMES, viewer, NOW).entries;
 
 describe("the words of an entry", () => {
   it("Added: details were added for the tenant, with no lines", () => {
@@ -122,7 +124,7 @@ describe("the words of an entry", () => {
   });
 
   it("calls a tenancy it has no name for a past tenant, with a capital, when it was opened again", () => {
-    const entries = historyEntries([item({ tenancyId: "t-gone", field: "Move-out date", oldValue: "2026-10-05", newValue: "" })], NAMES, null).entries;
+    const entries = historyEntries([item({ tenancyId: "t-gone", field: "Move-out date", oldValue: "2026-10-05", newValue: "" })], NAMES, null, NOW).entries;
     expect(entries[0].title).toBe("A past tenant's tenancy was opened again.");
   });
 
@@ -173,7 +175,7 @@ describe("the words of an entry", () => {
       item({ tenancyId: "t-gone4", action: "Edited", field: "Phone", savedAt: "2026-11-03T09:32:00.000Z" }),
     ];
     expect(PAST_TENANT).toBe("a past tenant");
-    expect(historyEntries(newestFirst(...rows), NAMES, null).entries.map((entry) => entry.title)).toEqual([
+    expect(historyEntries(newestFirst(...rows), NAMES, null, NOW).entries.map((entry) => entry.title)).toEqual([
       "Details changed for a past tenant.",
       "A past tenant's tenancy was closed on 1 Oct 2026, when the next tenant was added.",
       "Details added for a past tenant.",
@@ -183,12 +185,12 @@ describe("the words of an entry", () => {
 
   it("treats a blank name as no name", () => {
     const names = new Map([["t-1", "   "]]);
-    expect(historyEntries([item({ action: "Added" })], names, null).entries[0].title).toBe("Details added for a past tenant.");
+    expect(historyEntries([item({ action: "Added" })], names, null, NOW).entries[0].title).toBe("Details added for a past tenant.");
   });
 });
 
 describe("who and when", () => {
-  const when = formatSavedAt(SAVED_AT);
+  const when = formatSavedAt(SAVED_AT, NOW);
 
   it("says by you for the signed-in person's own address, however its capitals are written", () => {
     for (const changedBy of ["owner@example.com", "Owner@Example.COM", " owner@example.com "]) {
@@ -208,6 +210,11 @@ describe("who and when", () => {
 
   it("writes the time in India time", () => {
     expect(one([item({ action: "Added" })])[0].meta).toMatch(/^3 Nov, 3:00\s?pm · /i);
+  });
+
+  it("shows the year of a save made in another year", () => {
+    const { entries } = historyEntries([item({ action: "Added" })], NAMES, null, new Date("2027-11-03T09:30:00Z"));
+    expect(entries[0].meta).toMatch(/^3 Nov 2026, 3:00\s?pm · /i);
   });
 
   it("says the time is not recorded when the saved-at cannot be read", () => {
@@ -267,30 +274,30 @@ describe("the grouping and the order", () => {
     const rows = Array.from({ length: 34 }, (_, index) =>
       item({ savedAt: new Date(Date.UTC(2026, 9, 1, 5, index)).toISOString(), field: "Phone" }),
     );
-    const { entries, older } = historyEntries(newestFirst(...rows), NAMES, null);
+    const { entries, older } = historyEntries(newestFirst(...rows), NAMES, null, NOW);
     expect(entries).toHaveLength(30);
     expect(older).toBe(4);
-    expect(entries[0].meta).toContain(formatSavedAt(rows[33].savedAt));
-    expect(entries[29].meta).toContain(formatSavedAt(rows[4].savedAt));
+    expect(entries[0].meta).toContain(formatSavedAt(rows[33].savedAt, NOW));
+    expect(entries[29].meta).toContain(formatSavedAt(rows[4].savedAt, NOW));
   });
 
   it("counts every row of a save as one entry against the limit", () => {
     const rows = Array.from({ length: 30 }, (_, index) => item({ field: "Phone", savedAt: new Date(Date.UTC(2026, 9, 1, 5, 0, index)).toISOString() }));
     const withLines = rows.flatMap((row) => [row, { ...row, field: "Notes" }]);
-    const { entries, older } = historyEntries(newestFirst(...withLines), NAMES, null);
+    const { entries, older } = historyEntries(newestFirst(...withLines), NAMES, null, NOW);
     expect(entries).toHaveLength(30);
     expect(older).toBe(0);
     expect(entries.every((entry) => entry.lines.length === 2)).toBe(true);
   });
 
   it("is empty for no rows", () => {
-    expect(historyEntries([], NAMES, null)).toEqual({ entries: [], older: 0 });
+    expect(historyEntries([], NAMES, null, NOW)).toEqual({ entries: [], older: 0 });
   });
 
   it("does not change the rows it is given", () => {
     const rows = newestFirst(item({ field: "Phone" }), item({ field: "Notes" }));
     const before = structuredClone(rows);
-    historyEntries(rows, NAMES, null);
+    historyEntries(rows, NAMES, null, NOW);
     expect(rows).toEqual(before);
   });
 });
