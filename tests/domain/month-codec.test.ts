@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectMonthCodec, readMonth, writeMonth } from "@/lib/domain/month-codec";
-import { serialFromYm } from "@/lib/domain/year-month";
+import { monthName, serialFromYm } from "@/lib/domain/year-month";
 import { AppError } from "@/lib/errors";
 
 describe("detectMonthCodec", () => {
@@ -167,5 +167,41 @@ describe("writeMonth", () => {
         expect(readMonth(writeMonth(codec, ym))).toEqual(ym);
       }
     }
+  });
+});
+
+describe("the style after May, whose short and long names are the same word", () => {
+  const next = (sample: unknown, earlier?: unknown[], month = 6) => writeMonth(detectMonthCodec(sample, earlier), { year: 2026, month });
+  const MONTHS = Array.from({ length: 12 }, (_, at) => at + 1);
+  const before = (month: number) => (month === 1 ? 12 : month - 1);
+  const after = (month: number) => (month % 12) + 1;
+
+  it.each(MONTHS)("keeps long names long, and short names short, after month %i", (month) => {
+    expect(next(`${monthName(month, true)} 2026`, [`${monthName(before(month), true)} 2026`], after(month))).toBe(`${monthName(after(month), true)} 2026`);
+    expect(next(`${monthName(month, false)} 2026`, [`${monthName(before(month), false)} 2026`], after(month))).toBe(`${monthName(after(month), false)} 2026`);
+    expect(next(`${monthName(month, false)}-26`, [`${monthName(before(month), false)}-26`], after(month))).toBe(`${monthName(after(month), false)}-26`);
+  });
+
+  it("takes only the length of the name from the row above: the separator, the year and the dot are May's own", () => {
+    expect(next("May-26", ["April 2026"])).toBe("June-26");
+    expect(next("May 2026", ["Apr-26"])).toBe("Jun 2026");
+    expect(next("May. 2026", ["Apr. 2026"])).toBe("Jun. 2026");
+  });
+
+  it("looks past other Mays, dates, ISO months, blanks and notes above, to the nearest month name", () => {
+    expect(next("May 2026", ["May 2026", 46113, "2026-04", undefined, "", "a note", "Apr 2026", "March 2026"])).toBe("Jun 2026");
+    expect(next("May-26", ["May-26", 46113, "2026-04", "April-26"])).toBe("June-26");
+  });
+
+  it("goes by May's own form when nothing above says: a dot or a 2-digit year is short, a 4-digit year is long", () => {
+    expect(next("May-26")).toBe("Jun-26");
+    expect(next("May. 2026")).toBe("Jun. 2026");
+    expect(next("May 2026")).toBe("June 2026");
+    expect(next("May 2026", ["May 2025", 46113])).toBe("June 2026");
+  });
+
+  it("does not look above any other month", () => {
+    expect(next("Apr 2026", ["March 2026"], 5)).toBe("May 2026");
+    expect(next("Jul 2026", ["June 2026"], 8)).toBe("Aug 2026");
   });
 });

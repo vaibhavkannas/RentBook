@@ -452,7 +452,8 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
       sheetRow,
       portion: {
         id,
-        name: String(row[1] ?? row[0]),
+        // Google sends "" for a blank cell inside a row. A name that is there is kept as typed: the Payments Log is matched by it.
+        name: isBlankCell(row[1]) ? id : String(row[1]),
         tenantHeader: String(row[2] ?? ""),
         countHeader: String(row[3] ?? ""),
         amountHeader: String(row[4] ?? ""),

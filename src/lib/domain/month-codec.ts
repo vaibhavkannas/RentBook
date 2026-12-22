@@ -72,13 +72,33 @@ function parseCell(cell: unknown): { ym: YearMonth; codec: MonthCodec } | null {
   return { ym, codec: { kind: "text", style } };
 }
 
+const MAY = 5;
+
+/**
+ * Whether a new row after a May that is text gets a long name. "May" is both the short and the long name, so the cell cannot say:
+ * the nearest month name above it that is not May does. With none above, May's own form decides: a dot ("May.") or a 2-digit
+ * year ("May-26") goes with short names, a 4-digit year ("May 2026") with long ones.
+ */
+function longNameAfterMay(style: TextStyle, earlier: readonly unknown[]): boolean {
+  for (const cell of earlier) {
+    const above = parseCell(cell);
+    if (above?.codec.kind === "text" && above.ym.month !== MAY) return above.codec.style.longName;
+  }
+  return !style.dot && style.fourDigitYear;
+}
+
 /**
  * Work out the style for a new month row from one existing cell. Refuses to
  * guess: an unrecognised value stops the app instead of writing a bad month.
+ * `earlier` are the Month cells above it, the nearest first: they are looked at only for a May (see `longNameAfterMay`).
  */
-export function detectMonthCodec(sample: unknown): MonthCodec {
+export function detectMonthCodec(sample: unknown, earlier: readonly unknown[] = []): MonthCodec {
   const parsed = parseCell(sample);
-  if (parsed) return parsed.codec;
+  if (parsed) {
+    const { codec, ym } = parsed;
+    if (codec.kind !== "text" || ym.month !== MAY) return codec;
+    return { kind: "text", style: { ...codec.style, longName: longNameAfterMay(codec.style, earlier) } };
+  }
   throw sheetStructure(
     `Could not read the Month column format from "${String(sample)}". Expected a date or text like "Oct-26".`,
   );

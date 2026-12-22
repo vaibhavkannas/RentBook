@@ -20,7 +20,7 @@ export type ScheduleLayout = {
    * whose columns were deleted has no entry here, and no entries in any row either.
    */
   portionCols: Map<string, { tenant: number; count: number; amount: number }>;
-  /** The style of the bottom-most month cell: used only to write a new month row, never to read. */
+  /** The style of the bottom-most month cell (with the names above it when that is a May, which is short and long at once): used only to write a new month row, never to read. */
   codec: MonthCodec;
   /** 1-based row number of the last row holding a month. */
   lastDataRow: number;
@@ -163,7 +163,8 @@ export function parseSchedule(
   if (lastMonthIndex === -1) {
     throw sheetStructure("The Schedule tab has no month rows yet. Type this month's row, with each portion's tenant, count and amount, then try again.");
   }
-  const codec = detectMonthCodec(dataRows[lastMonthIndex][monthCol]);
+  const monthCells = dataRows.map((raw) => raw[monthCol]);
+  const codec = detectMonthCodec(monthCells[lastMonthIndex], monthCells.slice(0, lastMonthIndex).reverse());
   // A cell with something in it that is not a month, inside the table, would silently drop that row's
   // payments. Below the last month row it is a footer such as "Total", and is ignored.
   months.slice(0, lastMonthIndex).forEach((month, offset) => {
