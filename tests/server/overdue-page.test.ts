@@ -305,8 +305,17 @@ describe("the Overdue page with nothing owed", () => {
   it("says so, up to the month it counts, with a way back to the month", async () => {
     const html = await render();
     expect(visibleText(html)).toContain("Nothing overdue");
-    expect(visibleText(html)).toContain("Every let portion has paid in full up to October 2026.");
+    expect(visibleText(html)).toContain("No let portion has an unpaid month up to October 2026.");
     expect(html).toContain(`<a class="${buttonClasses("secondary", "md")}" href="/">Back to the month</a>`);
+  });
+
+  it("does not say paid in full when a month was paid with less than its rent", async () => {
+    mocks.loadPageSnapshot.mockResolvedValue(
+      snapshot({ rows: baseRows([2026, 10, [["Asha", 4, 1], ["Bala", 1, 13335], ["Chitra", 6, 9000], null, ["Esha", 2, 5100]]]) }),
+    );
+    const text = visibleText(await render());
+    expect(text).toContain("Nothing overdue");
+    expect(text).not.toContain("in full");
   });
 
   it("leaves out the summary and the cards", async () => {
@@ -329,7 +338,7 @@ describe("the Overdue page with nothing owed", () => {
   it("counts up to September before the 6th of October", async () => {
     vi.setSystemTime(new Date("2026-10-05T06:30:00Z"));
     mocks.loadPageSnapshot.mockResolvedValue(snapshot());
-    expect(visibleText(await render())).toContain("Every let portion has paid in full up to September 2026.");
+    expect(visibleText(await render())).toContain("No let portion has an unpaid month up to September 2026.");
   });
 });
 

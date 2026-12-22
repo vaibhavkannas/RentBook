@@ -35,14 +35,14 @@ export function advanceOutcome(
 }
 
 /**
- * A tel: link for a phone number, or null when it has no digits. Only digits and a leading plus are kept,
- * so text typed by hand into the Sheet cannot change what the link does.
+ * A tel: link for a phone number, or null when it has no digits. A field that holds several numbers (split by a slash, a
+ * comma, a semicolon or the word "or") links the first one. Only its digits and a plus in front of them are kept, so text
+ * typed by hand into the Sheet cannot change what the link does.
  */
 export function phoneHref(phone: string): string | null {
-  const trimmed = phone.trim();
-  const digits = trimmed.replace(/\D/g, "");
-  if (digits === "") return null;
-  return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
+  const first = phone.split(/[/,;]|\bor\b/i).find((part) => /\d/.test(part));
+  if (first === undefined) return null;
+  return `tel:${/^\D*\+/.test(first) ? "+" : ""}${first.replace(/\D/g, "")}`;
 }
 
 /** "owner@example.com · 5 Oct, 10:00 am" (India time). */

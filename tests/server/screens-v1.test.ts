@@ -343,7 +343,7 @@ describe("Overdue rent", () => {
   it("says nothing is overdue when every let portion has paid", async () => {
     useSheet("empty");
     const html = await overdue();
-    expect(pageText(html)).toContain("Nothing overdue Every let portion has paid in full up to October 2026. Back to the month");
+    expect(pageText(html)).toContain("Nothing overdue No let portion has an unpaid month up to October 2026. Back to the month");
     expect(link(html, "Back to the month")?.attrs.href).toBe("/");
     expect(pageText(html)).not.toContain("overdue 2 portions");
   });

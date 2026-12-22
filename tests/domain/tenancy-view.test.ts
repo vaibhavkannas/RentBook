@@ -94,7 +94,38 @@ describe("phoneHref", () => {
     expect(phoneHref("ask the neighbour")).toBeNull();
   });
   it("ignores everything that is not a digit, so hand-typed text cannot change the link", () => {
-    expect(phoneHref("9876543210;javascript:alert(1)")).toBe("tel:98765432101");
+    expect(phoneHref("9876543210;javascript:alert(1)")).toBe("tel:9876543210");
+    expect(phoneHref("98765x43210?body=1")).toBe("tel:98765432101");
+  });
+  it.each([
+    ["98765 43210 / 91234 56789", "tel:9876543210"],
+    ["98765 43210/91234 56789", "tel:9876543210"],
+    ["98765 43210, 91234 56789", "tel:9876543210"],
+    ["98765 43210; 91234 56789", "tel:9876543210"],
+    ["98765 43210 or 91234 56789", "tel:9876543210"],
+    ["98765 43210 OR 91234 56789", "tel:9876543210"],
+    ["+91 98765 43210, +91 91234 56789", "tel:+919876543210"],
+    ["98765 43210 / +91 91234 56789", "tel:9876543210"],
+  ])("links only the first of two numbers: %s", (phone, href) => {
+    expect(phoneHref(phone)).toBe(href);
+  });
+  it.each([
+    ["+91 98765 43210", "tel:+919876543210"],
+    ["(+91) 98765 43210", "tel:+919876543210"],
+    ["098765 43210", "tel:09876543210"],
+    ["0141-2345678", "tel:01412345678"],
+    ["98765-43210", "tel:9876543210"],
+    ["Mobile: +91 98765 43210", "tel:+919876543210"],
+  ])("takes the number as it is written in India: %s", (phone, href) => {
+    expect(phoneHref(phone)).toBe(href);
+  });
+  it("skips a part with no digits, and does not cut a word that only contains or", () => {
+    expect(phoneHref("home / 98765 43210")).toBe("tel:9876543210");
+    expect(phoneHref("+ / 98765 43210")).toBe("tel:9876543210");
+    expect(phoneHref("floor 98765 43210")).toBe("tel:9876543210");
+  });
+  it.each(["/", ",;", "or", "+", "ask / the neighbour"])("is null for %s", (junk) => {
+    expect(phoneHref(junk)).toBeNull();
   });
 });
 
