@@ -12,6 +12,7 @@ import { occupancyFor } from "@/lib/domain/vacancy";
 import { MAX_RUPEES, type Tenancy, type TenancyFields } from "@/lib/domain/tenancy";
 import { tenancyLogRows, type TenancyLogRow } from "@/lib/domain/tenancy-log";
 import type {
+  CellToFix,
   MonthView,
   PortionConfig,
   PortionEntry,
@@ -20,14 +21,14 @@ import type {
 } from "@/lib/domain/types";
 import { addMonths, compareYm, ymKey } from "@/lib/domain/year-month";
 import { AppError, conflict, sheetStructure, unknownPortion, validation } from "@/lib/errors";
-import { formatDay, formatMonthTitle, formatRupees, wholeRupeesMessage } from "@/lib/format";
+import { formatDay, formatMonthTitle, formatRupees, namedList, wholeRupeesMessage } from "@/lib/format";
 import { RELOAD_HINT, RELOAD_STEP, reloadThen } from "@/lib/recovery-hint";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { colLetter } from "./a1";
 import { appendWithRetry } from "./append-log";
 import { text } from "./cells";
 import type { SheetsGateway } from "./gateway";
-import { columnsOf, parseSchedule, type ScheduleLayout } from "./schedule";
+import { columnsOf, duplicateMonths, parseSchedule, type ScheduleLayout } from "./schedule";
 import {
   ensureTabs,
   LOG_TAB,
@@ -49,6 +50,8 @@ export type Snapshot = {
   portions: PortionConfig[];
   layout: ScheduleLayout;
   rows: ScheduleRow[];
+  /** The Count and Amount cells that are not a number where one was meant. Left out when there are none. */
+  cellsToFix?: CellToFix[];
   /** Every row of the Tenants tab. Empty when the tab has a problem (see `tenantsProblem`). */
   tenancies: Tenancy[];
   /**
@@ -143,8 +146,8 @@ export async function getMonthView(
   month: YearMonth,
   options: { minFetchedAt?: number } = {},
 ): Promise<MonthView> {
-  const { portions, rows, tenancies } = await getSnapshot(ctx, options);
-  return deriveMonthView(rows, portions, month, tenancies);
+  const { portions, rows, tenancies, cellsToFix } = await getSnapshot(ctx, options);
+  return deriveMonthView(rows, portions, month, tenancies, cellsToFix);
 }
 
 async function loadSettings(ctx: SheetsContext): Promise<PortionConfig[]> {
@@ -180,7 +183,22 @@ export async function saveSettings(
   });
 }
 
-/** The sheet row for `month`. If a month appears twice, the lower row on the sheet wins. */
+/**
+ * Refuses a write for a month that is on two or more rows. Reading takes the lower row that has an entry for the portion, so an
+ * edit could go into one row while the other keeps the old amount, and an undo of the one would bring the other back. Nothing
+ * tells which row the owner means, so nothing is written until the Sheet has one. It is a problem of the Sheet, not a conflict:
+ * loading the page again would not help, and the undo sheet then shows these words.
+ */
+function requireSingleMonthRow(rows: ScheduleRow[], month: YearMonth): void {
+  const twice = duplicateMonths(rows).find((item) => compareYm(item.month, month) === 0);
+  if (!twice) return;
+  const title = formatMonthTitle(month);
+  throw sheetStructure(
+    `${title} is on more than one row of the Schedule tab (rows ${namedList(twice.rows.map(String))}), so nothing was changed. Keep one row for ${title} in your Sheet, then try again.`,
+  );
+}
+
+/** The sheet row for `month`. A write asks for it only after `requireSingleMonthRow`, so there is one at most. */
 function findMonthRow(rows: ScheduleRow[], month: YearMonth): ScheduleRow | undefined {
   const matches = rows.filter((row) => compareYm(row.month, month) === 0);
   return matches[matches.length - 1];
@@ -415,6 +433,8 @@ async function logPaymentUnchecked(
   const portion = loaded.portions.find((p) => p.id === input.portionId);
   if (!portion) throw unknownPortion();
 
+  // Before anything about the entry: a Replace must not be offered for such a month.
+  requireSingleMonthRow(loaded.rows, input.month);
   const monthRow = findMonthRow(loaded.rows, input.month);
   const existing = findEntryForMonth(loaded.rows, portion.id, input.month);
   if (input.expected) {
@@ -476,8 +496,12 @@ async function logPaymentUnchecked(
       (col) => rowCells[col] !== undefined && rowCells[col] !== "",
     );
     if (hasData) {
+      const cells = (loaded.cellsToFix ?? [])
+        .filter((item) => item.portionId === portion.id && compareYm(item.month, input.month) === 0)
+        .map((item) => item.cell);
+      const where = cells.length === 0 ? "" : ` (${cells.length === 1 ? "cell" : "cells"} ${namedList(cells)})`;
       throw conflict(
-        `${portion.name} already has incomplete data in row ${monthRow.rowNumber} of the Schedule tab. Fix or clear it in the sheet first.`,
+        `${portion.name} already has incomplete data in row ${monthRow.rowNumber} of the Schedule tab${where}. Fix or clear it in the sheet first.`,
       );
     }
   }
@@ -617,6 +641,7 @@ async function undoPaymentUnchecked(
   const portion = loaded.portions.find((p) => p.id === input.portionId);
   if (!portion) throw unknownPortion();
 
+  requireSingleMonthRow(loaded.rows, input.month);
   const matching = loaded.rows.filter(
     (row) => compareYm(row.month, input.month) === 0 && row.entries.get(portion.id),
   );

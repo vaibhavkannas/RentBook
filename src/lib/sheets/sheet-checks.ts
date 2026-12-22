@@ -1,8 +1,8 @@
-import type { PortionConfig, ScheduleRow } from "@/lib/domain/types";
+import type { CellToFix, PortionConfig, ScheduleRow } from "@/lib/domain/types";
 import { ymKey } from "@/lib/domain/year-month";
 import { getBrand } from "@/lib/brand";
 import { AppError } from "@/lib/errors";
-import { formatMonthTitle, indiaDayKey } from "@/lib/format";
+import { formatMonthTitle, indiaDayKey, MAX_NAMED, namedList } from "@/lib/format";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { renameFirstAdvice, type Check, type CheckStatus, type SetupStep } from "@/lib/setup-checks";
 import { colLetter } from "./a1";
@@ -10,7 +10,7 @@ import { isBlankCell } from "./cells";
 import type { SheetsGateway } from "./gateway";
 import { findHeader, headerKey } from "./headers";
 import { DEFAULT_TAB_NAMES, TAB_VARIABLES, type AppTab, type TabKey } from "./tab-names";
-import { findHeaderRowIndex, parseSchedule, shorten, type ScheduleLayout } from "./schedule";
+import { duplicateMonths, findHeaderRowIndex, parseSchedule, shorten, type ScheduleLayout } from "./schedule";
 import {
   activeCellsToFix,
   inferPortions,
@@ -137,20 +137,37 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 /** What to tell the owner about Active cells that are not Yes or No: where they are (up to five, then how many more), and what to do. */
 function activeCellsAdvice(rows: number[]): { detail: string; fix: string } {
-  const names = rows.map((row) => `H${row}`);
-  const shown = names.slice(0, 5);
-  const more = names.length - shown.length;
-  const where =
-    more > 0
-      ? `${shown.join(", ")} and ${more} more`
-      : shown.length < 2
-        ? shown.join("")
-        : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+  const where = namedList(rows.map((row) => `H${row}`));
   const one = rows.length === 1;
   return {
     detail: `${one ? "Cell" : "Cells"} ${where} ${one ? "is" : "are"} not Yes or No, so ${one ? "that portion counts" : "those portions count"} as on.`,
     fix: `Type Yes or No in ${where}, or empty ${one ? "it" : "them"}.`,
   };
+}
+
+/**
+ * What to tell the owner about the months: one that is on two rows (nothing can be saved for it), and a count or an amount that is
+ * not a number (the month counts as unpaid). Null when there is neither. It names rows and cells, never what a cell holds.
+ */
+function monthsAdvice(rows: readonly ScheduleRow[], cellsToFix: readonly CellToFix[]): { detail: string; fix: string } | null {
+  const twice = duplicateMonths(rows);
+  const details: string[] = [];
+  const fixes: string[] = [];
+  if (twice.length > 0) {
+    const more = twice.length - MAX_NAMED;
+    const named = twice.slice(0, MAX_NAMED).map((item) => `${formatMonthTitle(item.month)} is on rows ${namedList(item.rows.map(String))}`);
+    details.push(
+      `${named.join(", ")}${more > 0 ? ` and ${plural(more, "more month", "more months")} on several rows` : ""}, so ${twice.length === 1 ? "its" : "their"} payments can't be saved.`,
+    );
+    fixes.push("Keep one row for each month: move anything you need onto one row, then delete the other.");
+  }
+  if (cellsToFix.length > 0) {
+    const where = namedList(cellsToFix.map((item) => item.cell));
+    const one = cellsToFix.length === 1;
+    details.push(`${one ? "Cell" : "Cells"} ${where} ${one ? "is not a number, so that month counts" : "are not numbers, so those months count"} as unpaid.`);
+    fixes.push(one ? "Type the amount as a plain number, such as 5450." : "Type the amounts as plain numbers, such as 5450.");
+  }
+  return details.length === 0 ? null : { detail: details.join(" "), fix: fixes.join(" ") };
 }
 
 /** The Settings check's words: the portions that are on, each with its columns, and how many are switched off (none said when none are). */
@@ -365,6 +382,8 @@ export async function checkSheet(
   let portions: PortionConfig[] | null = null;
   /** The columns the portions use, once they have been checked against the header row. */
   const portionColumns = new Set<number>();
+  /** The Count and Amount cells that are not a number, once the portions' columns are known. */
+  let cellsToFix: CellToFix[] = [];
   let settingsCheck: Check;
   const seedFrom = (): Parsed<number> | null =>
     view === null ? null : attempt(() => inferPortions(view!.headers).length);
@@ -447,6 +466,10 @@ export async function checkSheet(
           for (const cols of columns.value.layout.portionCols.values()) {
             portionColumns.add(cols.tenant).add(cols.count).add(cols.amount);
           }
+          if (layout !== null) {
+            const whole = attempt(() => parseSchedule(scheduleGrid!, portions!, null));
+            if (isOk(whole)) cellsToFix = whole.value.cellsToFix ?? [];
+          }
           const advice = toFix.length > 0 ? activeCellsAdvice(toFix) : null;
           settingsCheck =
             advice === null
@@ -455,6 +478,13 @@ export async function checkSheet(
         }
       }
     }
+  }
+
+  // The months again, now that the portions' columns are known: what was found stays, with what to put right after it.
+  if (view !== null && view.parsed !== null && isOk(view.parsed)) {
+    const advice = monthsAdvice(view.parsed.value.rows, cellsToFix);
+    const at = checks.findIndex((check) => check.id === "months");
+    if (advice !== null) checks[at] = make("months", "warn", `${checks[at].detail} ${advice.detail}`, advice.fix);
   }
 
   // The row under the last month, and the total column.

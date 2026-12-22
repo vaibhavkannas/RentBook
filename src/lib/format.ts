@@ -113,3 +113,13 @@ export function formatTime(iso: string): string | null {
   const hour = Number(part("hour"));
   return `${hour % 12 === 0 ? 12 : hour % 12}:${part("minute")} ${hour < 12 ? "am" : "pm"}`;
 }
+
+/** How many cells, or months, a sentence names before it counts the rest. */
+export const MAX_NAMED = 5;
+
+/** "D5", "D5 and D6", "D5, D6 and D7", and past five "C4, D4, F4, G4, I4 and 2 more". */
+export function namedList(items: readonly string[]): string {
+  const more = items.length - MAX_NAMED;
+  if (more > 0) return `${items.slice(0, MAX_NAMED).join(", ")} and ${more} more`;
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}

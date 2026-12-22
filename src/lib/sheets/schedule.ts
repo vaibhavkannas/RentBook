@@ -3,7 +3,8 @@ import {
   readMonth,
   type MonthCodec,
 } from "@/lib/domain/month-codec";
-import type { PortionConfig, PortionEntry, ScheduleRow } from "@/lib/domain/types";
+import type { CellToFix, PortionConfig, PortionEntry, ScheduleRow, YearMonth } from "@/lib/domain/types";
+import { compareYm } from "@/lib/domain/year-month";
 import { BRAND } from "@/lib/brand";
 import { sheetStructure } from "@/lib/errors";
 import { colLetter } from "./a1";
@@ -115,15 +116,41 @@ export function findHeaderRowIndex(values: unknown[][]): number {
 }
 
 /**
+ * The months that are on two or more rows, in the order they first appear, each with its 1-based row numbers. The app reads such a
+ * month by one rule (the lower row wins) but does not write to it: which row the owner means is not for the app to say.
+ */
+export function duplicateMonths(rows: readonly ScheduleRow[]): { month: YearMonth; rows: number[] }[] {
+  const found: { month: YearMonth; rows: number[] }[] = [];
+  for (const { month, rowNumber } of rows) {
+    const seen = found.find((item) => compareYm(item.month, month) === 0);
+    if (seen) seen.rows.push(rowNumber);
+    else found.push({ month, rows: [rowNumber] });
+  }
+  return found.filter((item) => item.rows.length > 1);
+}
+
+/** Something that was meant as a number and is not one: "5,450", "5450 (part)", "#REF!". A dash or a word ("Vacant") says there is none. */
+const looksLikeNumber = (cell: unknown) => typeof cell !== "number" && /\d|^\s*#/.test(String(cell ?? ""));
+
+/** Which of a portion's Count and Amount cells in a month row keep it from being a payment: see CellToFix. */
+function columnsToFix(raw: unknown[], cols: { count: number; amount: number }): number[] {
+  const notNumbers = [cols.count, cols.amount].filter((col) => typeof raw[col] !== "number");
+  // With one of the two a number, the other should be one, whatever is in it.
+  return notNumbers.length === 1 ? notNumbers : notNumbers.filter((col) => looksLikeNumber(raw[col]));
+}
+
+/**
  * Reads the Schedule tab's raw values (unformatted) into a layout plus one
  * ScheduleRow per month row. Throws a sheet-structure error rather than
  * guessing when a header or the Month format is not as expected.
+ * A count or an amount that is not a number is no payment; the ones that were meant as one are in `cellsToFix` (left out when
+ * there are none).
  */
 export function parseSchedule(
   values: unknown[][],
   portions: PortionConfig[],
   totalHeader: string | null,
-): { layout: ScheduleLayout; rows: ScheduleRow[] } {
+): { layout: ScheduleLayout; rows: ScheduleRow[]; cellsToFix?: CellToFix[] } {
   const headerIndex = findHeaderRowIndex(values);
   if (headerIndex === -1) {
     throw sheetStructure('No header row containing "Month" was found in the Schedule tab.');
@@ -191,9 +218,11 @@ export function parseSchedule(
   });
 
   const rows: ScheduleRow[] = [];
+  const cellsToFix: CellToFix[] = [];
   dataRows.forEach((raw, offset) => {
     const month = months[offset];
     if (!month) return;
+    const rowNumber = headerIndex + 2 + offset;
     const entries = new Map<string, PortionEntry | null>();
     for (const [id, cols] of portionCols) {
       const count = raw[cols.count];
@@ -204,13 +233,15 @@ export function parseSchedule(
           ? { tenant: String(raw[cols.tenant] ?? "").trim(), count, amount }
           : null,
       );
+      for (const col of columnsToFix(raw, cols)) cellsToFix.push({ cell: `${colLetter(col)}${rowNumber}`, month, portionId: id });
     }
-    rows.push({ rowNumber: headerIndex + 2 + offset, month, entries });
+    rows.push({ rowNumber, month, entries });
   });
 
   const lastDataRow = rows.length > 0 ? rows[rows.length - 1].rowNumber : headerIndex + 1;
   return {
     layout: { headerRow, monthCol, totalCol, portionCols, codec, lastDataRow },
     rows,
+    ...(cellsToFix.length > 0 ? { cellsToFix } : {}),
   };
 }

@@ -18,6 +18,7 @@ import { currentYm, todayIso, ymKey } from "@/lib/domain/year-month";
 import { formatMonthTitle, formatRupees } from "@/lib/format";
 import { monthHref } from "@/lib/month-nav";
 import {
+  cellsToFixNotice,
   earlierMonthsText,
   MOVED_OUT_HINT,
   nothingOverdueText,
@@ -136,6 +137,10 @@ export default async function OverduePage({
 
   const items = snapshot ? overdueList(snapshot, todayIso(now)) : [];
   const totals = overdueTotals(items);
+  // The cells that make a month listed here look unpaid.
+  const cellsToFix = (snapshot?.cellsToFix ?? []).filter((cell) =>
+    items.some((item) => item.portionId === cell.portionId && item.months.some((owed) => ymKey(owed.month) === ymKey(cell.month))),
+  );
   const upTo = lastDueMonth(todayIso(now));
 
   return (
@@ -149,6 +154,12 @@ export default async function OverduePage({
           {snapshot.tenantsProblem !== undefined && (
             <Notice tone="warn" className="mt-3">
               {TENANTS_PROBLEM_NOTICE(snapshot.tenantsProblem)}
+            </Notice>
+          )}
+
+          {cellsToFix.length > 0 && (
+            <Notice tone="warn" className="mt-3">
+              {cellsToFixNotice(cellsToFix)}
             </Notice>
           )}
 

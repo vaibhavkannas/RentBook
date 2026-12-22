@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode, type TouchEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { Notice } from "@/components/ui/Notice";
 import type { MonthView, PortionCard } from "@/lib/domain/types";
 import { addMonths, parseYmKey, ymKey } from "@/lib/domain/year-month";
 import { formatMonthTitle } from "@/lib/format";
@@ -13,6 +14,7 @@ import { createRefreshClock } from "@/lib/refresh-clock";
 import { watchForeground } from "@/lib/foreground-refresh";
 import { closeIfCurrent } from "@/lib/sheet-active";
 import { createRefreshStore } from "@/lib/refresh-status";
+import { cellsToFixNotice } from "@/lib/report-copy";
 import { monthFromAddress, monthHref, openMonth, sheetKey, shouldStartSwipe, swipeDirection } from "@/lib/month-nav";
 import MonthPicker from "./MonthPicker";
 import MonthSummary from "./MonthSummary";
@@ -253,6 +255,11 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
           <div key={shownKey} data-direction={direction ?? undefined} className="month-in">
             <MonthSummary view={view} status={<UpdatedLabel store={refreshStore} renderedAt={renderedAt} />} />
             {shownKey === currentKey && attention}
+            {view.cellsToFix && (
+              <Notice tone="warn" className="mt-3">
+                {cellsToFixNotice(view.cellsToFix)}
+              </Notice>
+            )}
             <PortionBoard
               monthKey={shownKey}
               cards={view.cards}
