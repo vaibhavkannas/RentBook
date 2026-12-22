@@ -4,7 +4,7 @@ import type { PortionConfig } from "@/lib/domain/types";
 import { sheetStructure, tabMissing, unknownPortion, validation } from "@/lib/errors";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { colLetter } from "./a1";
-import { isBlankCell } from "./cells";
+import { isBlankCell, lengthOf } from "./cells";
 import { namesTabs, type CellWrite, type SheetsGateway } from "./gateway";
 import { headerKey } from "./headers";
 import { findHeaderRowIndex, shorten } from "./schedule";
@@ -95,9 +95,11 @@ const AMOUNT_HEADER = /^amount\s*(\d*)$/;
 /** The number a Tenant, Count or Amount header ends in ("" when it has none), or null when it is not that kind of header. */
 const numberOf = (pattern: RegExp, header: string) => pattern.exec(headerKey(header))?.[1] ?? null;
 
-const duplicateHeader = (name: string) =>
+/** `col` is the 0-based Schedule column of (one of) the headers, for the log, which does not carry the header itself. */
+const duplicateHeader = (name: string, col: number) =>
   sheetStructure(
     `Header "${name}" appears more than once in the Schedule tab. Give each portion its own headers, for example Tenant, Count, Amount, then Tenant2, Count2, Amount2.`,
+    `The Schedule header in column ${colLetter(col)} (${lengthOf(name)}) appears more than once.`,
   );
 
 /**
@@ -117,22 +119,24 @@ export function inferPortions(headerRow: unknown[]): PortionConfig[] {
     if (/^tenant/.test(headerKey(header)) && numberOf(TENANT_HEADER, header) === null) {
       throw sheetStructure(
         `"${header}" looks like a Tenant column but is not named like one. Use Tenant, Tenant2, Tenant3 and so on.`,
+        `The Schedule header in column ${colLetter(index)} (${lengthOf(header)}) looks like a Tenant column but is not named like one.`,
       );
     }
     const number = numberOf(TENANT_HEADER, header);
     if (number === null) return;
     if (seen.has(header.toLowerCase())) {
-      throw duplicateHeader(header);
+      throw duplicateHeader(header, index);
     }
     const [count, amount] = pairWith(cells, index, number);
     if (count === null || amount === null) {
       throw sheetStructure(
         `"${header}" must be followed by a Count and an Amount column in the Schedule tab.`,
+        `The Tenant header in column ${colLetter(index)} of the Schedule tab (${lengthOf(header)}) is not followed by a Count and an Amount column.`,
       );
     }
-    for (const name of [header, cells[count], cells[amount]]) {
-      const key = name.toLowerCase();
-      if (seen.has(key)) throw duplicateHeader(name);
+    for (const col of [index, count, amount]) {
+      const key = cells[col].toLowerCase();
+      if (seen.has(key)) throw duplicateHeader(cells[col], col);
       seen.add(key);
     }
     chosen.push(count, amount);
@@ -154,7 +158,7 @@ export function inferPortions(headerRow: unknown[]): PortionConfig[] {
   // column's header reads the same as is refused: renaming the first of them would quietly re-point the portion
   // at the other.
   for (const at of chosen) {
-    if (cells.filter((other) => headerKey(other) === headerKey(cells[at])).length > 1) throw duplicateHeader(cells[at]);
+    if (cells.filter((other) => headerKey(other) === headerKey(cells[at])).length > 1) throw duplicateHeader(cells[at], at);
   }
   return portions;
 }
@@ -429,12 +433,14 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
     if (!PORTION_ID.test(id)) {
       throw sheetStructure(
         `Settings row ${sheetRow}: the portion id "${shorten(id)}" can only use letters, numbers, - and _, up to 20 characters.`,
+        `Settings row ${sheetRow}: the portion id (${lengthOf(id)}) has a character it cannot have, or is too long.`,
       );
     }
     const first = idRows.get(id.toLowerCase());
     if (first !== undefined) {
       throw sheetStructure(
         `Settings rows ${first.row} and ${sheetRow} both use the portion id "${first.id}". Give each portion its own id.`,
+        `Settings rows ${first.row} and ${sheetRow} both use one portion id (${lengthOf(id)}).`,
       );
     }
     idRows.set(id.toLowerCase(), { row: sheetRow, id });

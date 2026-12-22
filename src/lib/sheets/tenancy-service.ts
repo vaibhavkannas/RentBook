@@ -93,7 +93,7 @@ export type PortionTenants = {
 
 /** A tenancy write needs a usable Tenants tab: a wrong header refuses it, before anything is written. */
 function requireUsableTenants(snapshot: Snapshot): void {
-  if (snapshot.tenantsProblem !== undefined) throw sheetStructure(snapshot.tenantsProblem);
+  if (snapshot.tenantsProblem !== undefined) throw sheetStructure(snapshot.tenantsProblem, snapshot.tenantsProblemLog);
 }
 
 function requirePortion(snapshot: Snapshot, portionId: string): PortionConfig {

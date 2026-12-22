@@ -146,7 +146,7 @@ describe("describeError", () => {
     expect(describeError(rateLimited())).toBe(`rate-limited: ${rateLimited().message}`);
     expect(describeError(new AppError("unavailable", "Down."))).toBe("unavailable: Down.");
     expect(describeError("text")).toBe("unknown error");
-    expect(describeError(conflict("x"))).toBe("conflict: x");
+    expect(describeError(conflict("Asha Verma has moved out."))).toBe("conflict: The Sheet no longer matches what the person was looking at.");
   });
 
   it("never includes the rest of the error object: a library's error can carry the request it made", () => {
@@ -162,11 +162,12 @@ describe("messageForLog", () => {
     expect(text.length).toBeGreaterThan(10);
   });
 
-  it("gives the text of every other error as it is", () => {
+  it("gives the text of every other error as it is, unless it has its own words for the log", () => {
     expect(messageForLog(rateLimited())).toBe(rateLimited().message);
     expect(messageForLog(new AppError("sheet-structure", 'The tab "Tenants" was not found.'))).toBe(
       'The tab "Tenants" was not found.',
     );
+    expect(messageForLog(new AppError("sheet-structure", 'Row 4 has "Asha".', undefined, undefined, "Row 4: 4 characters."))).toBe("Row 4: 4 characters.");
   });
 });
 

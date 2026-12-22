@@ -16,6 +16,11 @@ export class AppError extends Error {
     readonly details?: Record<string, unknown>,
     /** The HTTP status to answer with, when it is not the usual one of the code (415 and 413 are "validation"). */
     readonly status?: number,
+    /**
+     * What the server log says in place of `message`, when the message quotes what is typed in the Sheet (which can be a tenant's
+     * name): the place and the length, never the text. It is for the log alone, so it is not in `details`, which the browser gets.
+     */
+    readonly logMessage?: string,
   ) {
     super(message);
     this.name = "AppError";
@@ -57,8 +62,9 @@ export const crossOriginRequest = () =>
 export const conflict = (message: string, details?: Record<string, unknown>) =>
   new AppError("conflict", message, details);
 
-export const sheetStructure = (message: string) =>
-  new AppError("sheet-structure", message);
+/** `logMessage` is needed whenever `message` quotes what is typed in the Sheet: see AppError. */
+export const sheetStructure = (message: string, logMessage?: string) =>
+  new AppError("sheet-structure", message, undefined, undefined, logMessage);
 
 export const configError = (message: string) => new AppError("config", message);
 

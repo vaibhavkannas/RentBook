@@ -114,7 +114,7 @@ export function requestIdFrom(vercelId: string | null | undefined): string {
  * object (a library's error can carry the request it made, headers and all).
  */
 export function describeError(error: unknown): string {
-  if (error instanceof AppError) return `${error.code}: ${error.message}`;
+  if (error instanceof AppError) return `${error.code}: ${messageForLog(error)}`;
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   return "unknown error";
 }
@@ -122,10 +122,11 @@ export function describeError(error: unknown): string {
 /**
  * What the log says about an AppError in place of its text. A conflict names what changed, and that can be a
  * tenant ("Asha has already moved out"), so only its code is logged and a fixed sentence stands in for its text.
- * The other codes say what is wrong with the request, the Sheet or the setup, which is what the log is for.
+ * The other codes say what is wrong with the request, the Sheet or the setup, which is what the log is for. One whose text quotes
+ * what is typed in the Sheet has its own words for the log (`logMessage`): where it is and how long, never what it says.
  */
 export function messageForLog(error: AppError): string {
-  return error.code === "conflict" ? "The Sheet no longer matches what the person was looking at." : error.message;
+  return error.code === "conflict" ? "The Sheet no longer matches what the person was looking at." : (error.logMessage ?? error.message);
 }
 
 /**

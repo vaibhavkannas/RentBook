@@ -57,6 +57,8 @@ export type Snapshot = {
    * the tenancy writes refuse and the tenant page shows this.
    */
   tenantsProblem?: string;
+  /** The same for the server log, without the text it quotes: what `tenantsProblem` is thrown again with. */
+  tenantsProblemLog?: string;
 };
 
 export type SheetsContext = {
@@ -78,12 +80,12 @@ export type SheetsContext = {
  * The Tenants tab's rows, or none and what is wrong with the tab when its structure is wrong. Only a
  * sheet-structure problem is turned into a message: any other failure is still a failure of the whole read.
  */
-function parseTenanciesOrProblem(values: unknown[][]): { tenancies: Tenancy[]; tenantsProblem?: string } {
+function parseTenanciesOrProblem(values: unknown[][]): Pick<Snapshot, "tenancies" | "tenantsProblem" | "tenantsProblemLog"> {
   try {
     return { tenancies: parseTenancies(values) };
   } catch (error) {
     if (error instanceof AppError && error.code === "sheet-structure") {
-      return { tenancies: [], tenantsProblem: error.message };
+      return { tenancies: [], tenantsProblem: error.message, tenantsProblemLog: error.logMessage };
     }
     throw error;
   }

@@ -60,7 +60,7 @@ async function loadForChange(ctx: SheetsContext): Promise<Snapshot> {
     return await loadSnapshot(ctx);
   } catch (error) {
     if (error instanceof AppError && error.code === "sheet-structure") {
-      throw new AppError("sheet-structure", `${error.message}${SET_UP_HINT}`, error.details);
+      throw new AppError("sheet-structure", `${error.message}${SET_UP_HINT}`, error.details, error.status, error.logMessage);
     }
     throw error;
   }
@@ -139,7 +139,10 @@ export async function addPortion(ctx: SheetsContext, input: NewPortion): Promise
     const { snapshot, plan: planned } = await readForPlan(ctx);
     // A new id is checked against the Tenants tab (a portion removed by hand leaves its tenants there), so it must be readable.
     if (snapshot.tenantsProblem !== undefined) {
-      throw sheetStructure(`${snapshot.tenantsProblem} A new portion's id is checked against the tenants there, so a portion cannot be added until it is fixed.${SET_UP_HINT}`);
+      throw sheetStructure(
+        `${snapshot.tenantsProblem} A new portion's id is checked against the tenants there, so a portion cannot be added until it is fixed.${SET_UP_HINT}`,
+        snapshot.tenantsProblemLog,
+      );
     }
     const plan = planAddPortion(planned, request);
     const headerCells: CellWrite = {
@@ -227,7 +230,7 @@ function firstUnpaidMonth(snapshot: Snapshot, portion: PortionConfig, today: Yea
  * firstUnpaidMonth). Another portion must stay on. A Tenants tab that cannot be read refuses: a tenant cannot be ruled out.
  */
 function requireCanSwitchOff(snapshot: Snapshot, portion: PortionConfig, today: string): void {
-  if (snapshot.tenantsProblem !== undefined) throw sheetStructure(snapshot.tenantsProblem);
+  if (snapshot.tenantsProblem !== undefined) throw sheetStructure(snapshot.tenantsProblem, snapshot.tenantsProblemLog);
   const [year, month] = today.split("-").map(Number);
   const open = currentTenancy(snapshot.tenancies, portion.id);
   const occupancy = occupancyFor(snapshot.rows, snapshot.tenancies, portion.id, addMonths({ year, month }, 1));

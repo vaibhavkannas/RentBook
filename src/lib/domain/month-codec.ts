@@ -101,6 +101,7 @@ export function detectMonthCodec(sample: unknown, earlier: readonly unknown[] = 
   }
   throw sheetStructure(
     `Could not read the Month column format from "${String(sample)}". Expected a date or text like "Oct-26".`,
+    `The Month column format could not be read from its last month: a ${typeof sample} of ${String(sample).length} characters.`,
   );
 }
 

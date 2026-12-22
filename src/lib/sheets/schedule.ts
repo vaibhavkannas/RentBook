@@ -6,7 +6,8 @@ import {
 import type { PortionConfig, PortionEntry, ScheduleRow } from "@/lib/domain/types";
 import { BRAND } from "@/lib/brand";
 import { sheetStructure } from "@/lib/errors";
-import { isBlankCell } from "./cells";
+import { colLetter } from "./a1";
+import { isBlankCell, lengthOf } from "./cells";
 import { findHeader, headerKey } from "./headers";
 
 export type ScheduleLayout = {
@@ -43,8 +44,9 @@ const isUnprintable = (code: number) =>
 /**
  * A cell's text as it is safe to show inside an error message: each run of unprintable characters (line breaks,
  * tabs, other control or text-direction characters) becomes one space, then the text is cut to 40 characters so
- * a long note cannot flood the message. The cell is typed by hand and the message reaches the owner's screen
- * and the server log, so neither can be broken up by what is in it.
+ * a long note cannot flood the message. The cell is typed by hand and the message reaches the owner's screen, which
+ * cannot be broken up by what is in it. It is for the screen only: the server log never carries the text of a cell, so an
+ * error that quotes one gives the log its own words (see `sheetStructure`).
  */
 export function shorten(text: string): string {
   let plain = "";
@@ -67,7 +69,12 @@ export function shorten(text: string): string {
  */
 export function columnsOf(layout: ScheduleLayout, portionId: string) {
   const cols = layout.portionCols.get(portionId);
-  if (!cols) throw sheetStructure(`The Schedule tab has no columns for the portion "${portionId}".`);
+  if (!cols) {
+    throw sheetStructure(
+      `The Schedule tab has no columns for the portion "${portionId}".`,
+      `The Schedule tab has no columns for a portion (its id has ${lengthOf(portionId)}).`,
+    );
+  }
   return cols;
 }
 
@@ -82,16 +89,21 @@ const WHERE_TO_LOOK: Record<HeaderSource, string> = {
 
 /**
  * The column of a header, or an error in words. `headerRow` is the header row's 1-based number, for the message, and `source`
- * says where else to check the spelling. The header's text is typed by hand, so it is shortened before it is quoted.
+ * says where else to check the spelling. The header's text is typed by hand, so it is shortened before it is quoted, and the
+ * log gets `what` in its place: which header it is ("the Count header of portion 2").
  */
-function findColumn(headers: unknown[], name: string, headerRow: number, source: HeaderSource): number {
+function findColumn(headers: unknown[], name: string, headerRow: number, source: HeaderSource, what: string): number {
   const found = findHeader(headers, name);
   if ("index" in found) return found.index;
   if (found.problem === "duplicate") {
-    throw sheetStructure(`Header "${shorten(name)}" appears more than once in the Schedule tab.`);
+    throw sheetStructure(
+      `Header "${shorten(name)}" appears more than once in the Schedule tab.`,
+      `Schedule row ${headerRow}: ${what} (${lengthOf(name)}) appears more than once.`,
+    );
   }
   throw sheetStructure(
     `Header "${shorten(name)}" was not found in the Schedule tab. Check the spelling in the Schedule header row (row ${headerRow})${WHERE_TO_LOOK[source]}`,
+    `Schedule row ${headerRow}: ${what} (${lengthOf(name)}) was not found.`,
   );
 }
 
@@ -118,11 +130,11 @@ export function parseSchedule(
   }
   const headers = values[headerIndex];
   const headerRow = headerIndex + 1;
-  const monthCol = findColumn(headers, "Month", headerRow, "month");
-  const totalCol = totalHeader === null ? null : findColumn(headers, totalHeader, headerRow, "total");
+  const monthCol = findColumn(headers, "Month", headerRow, "month", "the Month header");
+  const totalCol = totalHeader === null ? null : findColumn(headers, totalHeader, headerRow, "total", "the header in TOTAL_HEADER");
 
   const portionCols: ScheduleLayout["portionCols"] = new Map();
-  for (const portion of portions) {
+  for (const [at, portion] of portions.entries()) {
     // A portion that is switched off may have had its columns deleted (its history is then the owner's to keep elsewhere): with
     // all three headers gone it has no columns and no entries. Some of them gone is still a mistake, and so is a portion that is on.
     if (
@@ -135,9 +147,9 @@ export function parseSchedule(
       continue;
     }
     portionCols.set(portion.id, {
-      tenant: findColumn(headers, portion.tenantHeader, headerRow, "settings"),
-      count: findColumn(headers, portion.countHeader, headerRow, "settings"),
-      amount: findColumn(headers, portion.amountHeader, headerRow, "settings"),
+      tenant: findColumn(headers, portion.tenantHeader, headerRow, "settings", `the Tenant header of portion ${at + 1}`),
+      count: findColumn(headers, portion.countHeader, headerRow, "settings", `the Count header of portion ${at + 1}`),
+      amount: findColumn(headers, portion.amountHeader, headerRow, "settings", `the Amount header of portion ${at + 1}`),
     });
   }
   // Two Settings rows naming the same header would make two portions share cells.
@@ -149,6 +161,7 @@ export function parseSchedule(
       if (other !== undefined) {
         throw sheetStructure(
           `Portion "${id}" and "${shorten(other)}" both use the column headed "${shorten(String(headers[col]))}". Fix the header names in the Settings tab.`,
+          `Schedule row ${headerRow}, column ${colLetter(col)}: the header there (${lengthOf(headers[col])}) is used more than once in the Settings tab.`,
         );
       }
       owner.set(col, id);
@@ -172,6 +185,7 @@ export function parseSchedule(
     if (month === null && !isBlankCell(cell)) {
       throw sheetStructure(
         `Row ${headerIndex + 2 + offset} of the Schedule tab has "${shorten(String(cell))}" in the Month column, which ${BRAND.name} cannot read as a month. Change it to a month such as "Oct-26", or clear the cell.`,
+        `Schedule row ${headerIndex + 2 + offset}, column ${colLetter(monthCol)}: the Month cell is not a month (${lengthOf(cell)}).`,
       );
     }
   });
