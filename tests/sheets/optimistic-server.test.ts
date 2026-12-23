@@ -5,7 +5,7 @@ import { addMonths, ymKey } from "@/lib/domain/year-month";
 import { AppError } from "@/lib/errors";
 import { applyOverlay, beginWrite, type Change } from "@/lib/optimistic";
 import { loadSnapshot, logPayment, undoPayment, type SheetsContext } from "@/lib/sheets/service";
-import { moveOutWithoutDetails } from "@/lib/sheets/tenancy-service";
+import { moveOutWithoutDetails, saveTenancy } from "@/lib/sheets/tenancy-service";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, monthCell, PORTIONS, scheduleRow, seededSettingsGrid, TOTAL_HEADER, type Entry } from "../support/fixtures";
 
@@ -32,8 +32,8 @@ const october = async (ctx: SheetsContext): Promise<MonthView> => {
 const stamp = (day: string) => ({ now: new Date(`${day}T10:00:00Z`), loggedBy: "owner@example.com", retryDelayMs: 0 });
 const cardOf = (view: MonthView, id: string) => view.cards.find((card) => card.portionId === id);
 
-/** The change, saved as the sheets save it: checked against the entry on the card the person saw. */
-const save = (ctx: SheetsContext, change: Change, seen: PortionCard) =>
+/** The change, saved as the sheets save it: checked against the entry on the card the person saw. `details` is the move-in date typed for a New tenant. */
+const save = (ctx: SheetsContext, change: Change, seen: PortionCard, details?: string) =>
   change.kind === "undo"
     ? undoPayment(ctx, { month: OCT, portionId: change.portionId, expected: seen.entry! }, stamp("2026-10-04"))
     : logPayment(
@@ -44,6 +44,7 @@ const save = (ctx: SheetsContext, change: Change, seen: PortionCard) =>
           amount: change.amount,
           dateReceived: "2026-10-03",
           ...(change.kind === "new-tenant" ? { newTenantName: change.tenant } : {}),
+          ...(change.kind === "new-tenant" && details ? { tenancy: { moveIn: details } } : {}),
           ...(seen.entry ? { overwrite: true, expected: seen.entry } : {}),
         },
         stamp("2026-10-03"),
@@ -69,10 +70,10 @@ const seen = (view: MonthView) => ({
 });
 
 /** The month as the overlay shows it with the change on its way, and as the server shows it once it is saved. */
-async function both(ctx: SheetsContext, change: Change) {
+async function both(ctx: SheetsContext, change: Change, details?: string) {
   const before = await october(ctx);
   const shown = applyOverlay(before, beginWrite({}, KEY, change), KEY);
-  await save(ctx, change, cardOf(before, change.portionId)!);
+  await save(ctx, change, cardOf(before, change.portionId)!, details);
   return { shown: seen(shown), server: seen(await october(ctx)) };
 }
 
@@ -105,6 +106,24 @@ describe("a change on its way looks as the server will show it", () => {
     await both(ctx, { kind: "new-tenant", portionId: "p1", tenant: "Zara", amount: 6000 });
     const { shown, server } = await both(ctx, { kind: "undo", portionId: "p1" });
     expect(shown.cards[0]).toMatchObject({ status: "vacant", vacancy: { since: "2026-09-20", previousTenant: "Asha" } });
+    expect(shown).toEqual(server);
+  });
+
+  it.each(["2026-10-01", "2026-10-03"])("an undo of a new tenant with details (moved in %s) in a vacant portion leaves it vacant", async (moveIn) => {
+    const ctx = context();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, { now: new Date("2026-09-20T10:00:00Z"), updatedBy: "owner@example.com" });
+    await both(ctx, { kind: "new-tenant", portionId: "p1", tenant: "Zara", amount: 6000 }, moveIn);
+    const { shown, server } = await both(ctx, { kind: "undo", portionId: "p1" });
+    expect(shown.cards[0]).toMatchObject({ status: "vacant", vacancy: { since: "2026-09-20", previousTenant: "Asha" } });
+    expect(shown).toEqual(server);
+  });
+
+  it.each(["2026-10-01", "2026-10-03"])("an undo of a new tenant with details (moved in %s) who replaced one with details makes the earlier tenant's rent due again", async (moveIn) => {
+    const ctx = context();
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: { moveIn: "2026-07-01" } }, { now: new Date("2026-07-01T10:00:00Z"), updatedBy: "owner@example.com" });
+    await both(ctx, { kind: "new-tenant", portionId: "p1", tenant: "Zara", amount: 6000 }, moveIn);
+    const { shown, server } = await both(ctx, { kind: "undo", portionId: "p1" });
+    expect(shown.cards[0]).toMatchObject({ status: "pending", next: { tenant: "Asha" } });
     expect(shown).toEqual(server);
   });
 
@@ -165,9 +184,11 @@ describe("over generated Sheets", () => {
         schedule.push(scheduleRow(monthCell("text", month.year, month.month), entries, schedule.length + 1));
       }
       const ctx = context(schedule, settings);
+      let left: string | null = null;
       if (random() < 0.4) {
         const portionId = pick(["p1", "p2", "p3"]);
         const tenant = (await loadSnapshot(ctx)).rows.filter((row) => row.entries.get(portionId)).at(-1)?.entries.get(portionId)?.tenant;
+        left = portionId;
         // Refused for a switched-off portion: then the portion stays let.
         if (tenant) await moveOutWithoutDetails(ctx, { portionId, tenant, moveOut: "2026-08-20" }, { now: new Date("2026-09-01T10:00:00Z"), updatedBy: "owner@example.com" }).catch(() => {});
       }
@@ -175,7 +196,7 @@ describe("over generated Sheets", () => {
       for (let step = 0; step < 3; step++) {
         const loaded = await october(ctx);
         if (loaded.cards.length === 0) break;
-        const { portionId } = pick(loaded.cards);
+        const { portionId } = (random() < 0.5 && left !== null && cardOf(loaded, left)) || pick(loaded.cards);
         let shown = loaded;
         const kinds: string[] = [];
         // The second change is started from the card the overlay shows, and lies over the same loaded view as the first did.
@@ -185,7 +206,7 @@ describe("over generated Sheets", () => {
           if (!card || !change) break;
           kinds.push(change.kind);
           try {
-            await save(ctx, change, card);
+            await save(ctx, change, card, random() < 0.5 ? pick(["2026-10-01", "2026-10-03", "2026-10-20"]) : undefined);
           } catch (error) {
             // The service may refuse a change; the overlay is then rolled back, so there is nothing to compare.
             if (!(error instanceof AppError)) throw error;

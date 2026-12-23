@@ -47,7 +47,8 @@ function undone(card: PortionCard): PortionCard {
     entry: null,
     next,
     vacancy,
-    tenancy: vacancy ? null : card.tenancy,
+    // As above: the details of a New tenant do not stay on the card of the tenant before.
+    tenancy: next && card.entry && sameTenantName(next.tenant, card.entry.tenant) ? card.tenancy : null,
     rentReference: next?.suggestedAmount ?? null,
     rentDifference: null,
     // A payment is undone only when no later month has one, so nothing keeps the month from being logged again.

@@ -1,5 +1,5 @@
 import { nextCount, startsNewCycle, suggestAmount, sumAmounts } from "./rent-rules";
-import { currentTenancy, sameTenantName, summarize, type Tenancy } from "./tenancy";
+import { currentTenancy, sameTenantName, summarize, withoutNewTenant, type Tenancy } from "./tenancy";
 import type {
   CellToFix,
   MonthView,
@@ -204,10 +204,11 @@ export function deriveMonthView(
     const next = found ? nextPayment(found.entry, portion, found.anchor.amount) : null;
     const later = hasLaterEntry(rows, portion.id, month);
     // A portion whose last tenant has moved out has nothing due: no rent suggested, nothing to log or undo.
-    // On a paid card this is what it would be if its payment were undone; that can be vacant only if a tenant has moved out.
+    // On a paid card this is what it would be if its payment were undone; that can be vacant only if a tenant has moved out. The
+    // undo of a payment 1 also takes back the tenancy a New tenant added with it.
     const occupancy =
       !entry || tenancies.some((t) => t.portionId === portion.id && t.moveOut !== "")
-        ? occupancyWithoutEntry(rows, tenancies, portion.id, month)
+        ? occupancyWithoutEntry(rows, entry?.count === 1 ? withoutNewTenant(tenancies, portion.id, entry.tenant) : tenancies, portion.id, month)
         : null;
     if (!entry && occupancy?.state === "vacant") {
       return {

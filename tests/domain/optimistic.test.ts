@@ -109,6 +109,14 @@ describe("what a card looks like while its change is on the way", () => {
     expect(after.rentDifference).toBeNull();
   });
 
+  it("keeps a tenant's details on an undone card, and not on the card of the tenant before a new one", () => {
+    const tenancy = { id: "t-1", phone: "", moveIn: "2026-10-03", agreementEnd: "", advance: null, advanceStatus: null, updatedAt: "" };
+    const undo: Change = { kind: "undo", portionId: "p2" };
+    expect(applyChange({ ...paid(), tenancy }, undo).tenancy).toEqual(tenancy);
+    const zara = { ...paid(), entry: { tenant: "Zara", count: 1, amount: 6000 }, tenancy };
+    expect(applyChange(zara, undo)).toMatchObject({ status: "pending", next: { tenant: "Bala" }, tenancy: null });
+  });
+
   it("gives a vacant card its new tenant, at payment 1, paid", () => {
     const after = applyChange(vacant(), { kind: "new-tenant", portionId: "p3", tenant: "Dev", amount: 7000 });
     expect(after.status).toBe("paid");
