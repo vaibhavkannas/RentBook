@@ -44,11 +44,19 @@ beforeEach(() => {
 });
 
 describe("the portion settings page", () => {
-  it("sends a person who is not signed in to the sign-in page, and a member to the month screen", async () => {
+  it("sends a person who is not signed in to the sign-in page", async () => {
     mocks.getViewer.mockResolvedValue(null);
     await expect(render()).rejects.toThrow("redirect:/signin");
+  });
+
+  it("tells a member it is for the owner, as Set up and Diagnostics do, shows no portion and reads nothing", async () => {
     mocks.getViewer.mockResolvedValue({ email: "member@example.com", isOwner: false });
-    await expect(render()).rejects.toThrow("redirect:/");
+    const html = await render();
+    expect(html).toContain("Portion settings are for the owner. If something needs changing, ask the owner.");
+    expect(html).toContain('aria-label="Back to More"');
+    expect(html).not.toMatch(/Ground floor|<form|<input|Save settings/);
+    expect(mocks.getSettings).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
   it("is titled Portion settings, with an arrow back to More", async () => {

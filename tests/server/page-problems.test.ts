@@ -122,7 +122,7 @@ describe("the settings page, which only the owner sees", () => {
   });
 
   it("keeps a member out", async () => {
-    await expect(SettingsPage()).rejects.toThrow("redirect:/");
+    expect(await html(SettingsPage())).toContain("Portion settings are for the owner.");
     expect(mocks.getSettings).not.toHaveBeenCalled();
   });
 });

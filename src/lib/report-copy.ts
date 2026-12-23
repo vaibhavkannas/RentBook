@@ -62,6 +62,9 @@ export function nothingOverdueText(upTo: YearMonth): string {
   return `No let portion has an unpaid month up to ${formatMonthTitle(upTo)}.`;
 }
 
+/** What it says instead when no portion has ever had a tenant: there is nobody to owe anything. */
+export const NO_LET_PORTIONS_TEXT = "No let portions yet. Add a tenant with New tenant on the month screen.";
+
 /** Above the Overdue list when the Tenants tab cannot be read: without it a tenant who moved out is not known to have left. */
 export const TENANTS_PROBLEM_NOTICE = (problem: string) =>
   `The Tenants tab can't be read, so tenants who moved out may show here. ${problem}`;

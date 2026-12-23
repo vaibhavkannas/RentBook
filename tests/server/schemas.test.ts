@@ -45,6 +45,10 @@ describe("paymentBody", () => {
     );
   });
 
+  it("takes the amount only as a number, never as text in a program's form", () => {
+    for (const amount of ["1e5", "0x10", "5450", null]) expect(paymentBody.safeParse({ ...payment, amount }).success, String(amount)).toBe(false);
+  });
+
   it("says in plain words that a month is not a month, and what to do", () => {
     for (const month of ["Oct", "2026-13", "2026-1", "2026-10-05", "", "0999-05", "1999-12", "2101-01"]) {
       expect(problem(paymentBody, { ...payment, month }), month).toBe(

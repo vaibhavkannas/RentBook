@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import LoadProblem from "@/components/LoadProblem";
 import SettingsForm from "@/components/SettingsForm";
+import { Notice } from "@/components/ui/Notice";
 import { Page } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { PortionConfig } from "@/lib/domain/types";
@@ -21,7 +22,19 @@ export default async function SettingsPage({
 } = {}) {
   const viewer = await getViewer();
   if (!viewer) redirect("/signin");
-  if (!viewer.isOwner) redirect("/");
+
+  const header = <PageHeader title="Portion settings" back={{ href: "/more", label: "Back to More" }} />;
+  if (!viewer.isOwner) {
+    return (
+      <Page>
+        {header}
+        <Notice tone="warn" className="mt-3">
+          Portion settings are for the owner. If something needs changing, ask the owner.
+        </Notice>
+      </Page>
+    );
+  }
+
   // The month the person was looking at: Try again keeps it, so the tab bar and the way back still lead to it.
   const month = monthParam((await searchParams)?.month);
 
@@ -37,7 +50,7 @@ export default async function SettingsPage({
 
   return (
     <Page>
-      <PageHeader title="Portion settings" back={{ href: "/more", label: "Back to More" }} />
+      {header}
 
       {problem && <LoadProblem message={problem} retryHref={withMonth("/settings", month)} setupHref={setupHref} />}
       {portions && <SettingsForm portions={portions} />}

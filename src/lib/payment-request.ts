@@ -47,7 +47,7 @@ export type PaymentRequest =
 /** Shown when the amount field is blank. */
 export const AMOUNT_BLANK_MESSAGE = "Enter the amount received.";
 
-/** Shown when the amount typed is not a number at all (text such as "5k", or "Infinity"). */
+/** Shown when the amount typed is not a number at all (text such as "5k", "1e5" or "Infinity"). */
 export const AMOUNT_NOT_A_NUMBER_MESSAGE = "Enter the amount as a whole number.";
 
 /** Shown when a new tenant is being added and the name field is blank. */
@@ -55,11 +55,12 @@ export const NEW_TENANT_NAME_BLANK_MESSAGE = "Enter the new tenant's name.";
 
 /**
  * The amount typed into the sheet as a number. Commas, spaces and a rupee sign are ignored, like in the other
- * rupee fields. NaN, or Infinity, when it is not a number; a blank field is NaN too, not 0.
+ * rupee fields. Only plain digits, with or without a decimal point or a minus sign, are a number: the forms of a program
+ * ("1e5", "0x10") are a slip, not an amount. NaN, or Infinity, when it is not a number; a blank field is NaN too, not 0.
  */
 export function amountFromText(text: string): number {
   const cleaned = stripRupeeFormatting(text);
-  return cleaned === "" ? Number.NaN : Number(cleaned);
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(cleaned) ? Number(cleaned) : Number.NaN;
 }
 
 /**

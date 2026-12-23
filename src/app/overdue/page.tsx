@@ -20,6 +20,7 @@ import { monthHref } from "@/lib/month-nav";
 import {
   earlierMonthsText,
   MOVED_OUT_HINT,
+  NO_LET_PORTIONS_TEXT,
   nothingOverdueText,
   OVERDUE_RULES,
   overdueAge,
@@ -135,6 +136,8 @@ export default async function OverduePage({
   }
 
   const items = snapshot ? overdueList(snapshot, todayIso(now)) : [];
+  // Whether the Schedule names a tenant anywhere. In a new Sheet it names none, and then nobody could have paid.
+  const everLet = snapshot !== null && snapshot.rows.some((row) => [...row.entries.values()].some((entry) => entry !== null));
   const totals = overdueTotals(items);
   const upTo = lastDueMonth(todayIso(now));
 
@@ -161,7 +164,7 @@ export default async function OverduePage({
                 </ButtonLink>
               }
             >
-              {nothingOverdueText(upTo)}
+              {everLet ? nothingOverdueText(upTo) : NO_LET_PORTIONS_TEXT}
             </EmptyState>
           ) : (
             <>

@@ -66,13 +66,13 @@ export const sleep = (milliseconds: number) => new Promise<void>((resolve) => se
 type Expected = { status: number; path?: string };
 type SweepPage = { path: (month: string) => string; owner: Expected; member: Expected; name: string };
 
-/** The pages of the app, with what the owner and a member each get. A member is sent home from Portion settings. */
+/** The pages of the app, with what the owner and a member each get. The owner's own pages (Portion settings, Set up, Diagnostics) say so to a member. */
 const PAGES: SweepPage[] = [
   { name: "month", path: () => "/", owner: { status: 200 }, member: { status: 200 } },
   { name: "last-month", path: (month) => `/?month=${month}`, owner: { status: 200 }, member: { status: 200 } },
   { name: "activity", path: () => "/activity", owner: { status: 200 }, member: { status: 200 } },
   { name: "more", path: () => "/more", owner: { status: 200 }, member: { status: 200 } },
-  { name: "settings", path: () => "/settings", owner: { status: 200 }, member: { status: 200, path: "/" } },
+  { name: "settings", path: () => "/settings", owner: { status: 200 }, member: { status: 200 } },
   { name: "tenant-p1", path: () => "/tenants/p1", owner: { status: 200 }, member: { status: 200 } },
   { name: "tenant-p5", path: () => "/tenants/p5", owner: { status: 200 }, member: { status: 200 } },
   { name: "setup", path: () => "/setup", owner: { status: 200 }, member: { status: 200 } },
@@ -941,10 +941,11 @@ const settings: Check = {
     await owner.reload();
     await ready(owner);
     if ((await hike().inputValue()) !== "6") throw new Error(`After a reload ${P1}'s hike is ${await hike().inputValue()}, expected 6`);
-    // A member has no Portion settings: they land on the month screen.
+    // A member has no Portion settings: the page says whose they are, and shows none.
     const member = (await run.actor("member")).page;
-    await member.goto(`${run.base}/settings`, { waitUntil: "load" });
-    await arrive(member, "the member's month screen", (url) => url.pathname === "/");
+    await open(run, member, "/settings");
+    await see(member.getByText("Portion settings are for the owner."), "the notice that the settings are the owner's");
+    if (await member.getByRole("button", { name: "Save settings" }).count()) throw new Error("A member is shown the settings form");
   },
 };
 

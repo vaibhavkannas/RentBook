@@ -373,7 +373,7 @@ describe("SETUP.md", () => {
     expect(setup).toContain("Only the first address in `ALLOWED_EMAILS` (the owner) can change Portion settings. Set up, Diagnostics and Prepare my Sheet are the owner's too.");
     expect(read("src/app/setup/page.tsx")).toContain("if (!viewer.isOwner)");
     expect(read("src/app/diagnostics/page.tsx")).toContain("if (!viewer.isOwner)");
-    expect(read("src/app/settings/page.tsx")).toContain("if (!viewer.isOwner) redirect");
+    expect(read("src/app/settings/page.tsx")).toContain("if (!viewer.isOwner)");
     expect(read("src/app/api/setup/prepare/route.ts")).toContain("requireOwner");
   });
 

@@ -69,7 +69,13 @@ describe("amountFromText", () => {
     expect(amountFromText(" 12,000 ")).toBe(12000);
   });
 
-  it.each(["5k", "five thousand", "Infinity", "-Infinity", "NaN", "5,4a0", "1e999", "12.5.1", "₹"])(
+  it("reads a decimal point, which the server then answers for", () => {
+    expect(amountFromText("5450.50")).toBe(5450.5);
+    expect(amountFromText("1,00,000.00")).toBe(100000);
+    expect(amountFromText("5450.")).toBe(5450);
+  });
+
+  it.each(["5k", "five thousand", "Infinity", "-Infinity", "NaN", "5,4a0", "1e999", "12.5.1", "₹", "1e5", "1E5", "1e+3", "5e0", "0x10", "0b11", "0o17", "+5450", ".", "\u0967\u0968"])(
     "gives no number for %s",
     (text) => {
       expect(Number.isFinite(amountFromText(text))).toBe(false);
@@ -84,6 +90,16 @@ describe("buildPaymentRequest: an amount that is not there, or not a number", ()
       expect(buildPaymentRequest({ ...base, amountText }), JSON.stringify(amountText)).toEqual({
         ok: false,
         message: "Enter the amount received.",
+        field: "amount",
+      });
+    }
+  });
+
+  it.each(["1e5", "0x10"])("says the same for %s, which a program would read as a number, and sends nothing", (amountText) => {
+    for (const mode of ["log", "edit", "new-tenant"] as const) {
+      expect(buildPaymentRequest({ ...base, mode, amountText, tenantName: "Hari", seenEntry: SEEN }), mode).toEqual({
+        ok: false,
+        message: "Enter the amount as a whole number.",
         field: "amount",
       });
     }

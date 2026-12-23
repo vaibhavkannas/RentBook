@@ -13,7 +13,8 @@ describe("the progress ring", () => {
   it("never goes outside 0 to 100, and rounds to a whole percent", () => {
     expect(ringFigures(-5).percent).toBe(0);
     expect(ringFigures(250).percent).toBe(100);
-    expect(ringFigures(61.6).percent).toBe(62);
+    expect(ringFigures(61.6).percent).toBe(61);
+    expect(ringFigures(99.9).percent).toBe(99);
     expect(ringFigures(Number.NaN).percent).toBe(0);
   });
 

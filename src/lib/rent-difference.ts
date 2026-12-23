@@ -34,8 +34,11 @@ export function cardDifferenceText(difference: number | null, reference: number 
   return reference === null ? described.text : `${described.text} (${formatRupees(reference)})`;
 }
 
-/** How full the month's progress bar is: received as a share of the rent due, never above 100. */
+/**
+ * How full the month's progress is: received as a whole percent of the rent due, never above 100. It is rounded down, so it
+ * says 100 only when all of the rent due has come in, not when a few rupees are still to come.
+ */
 export function progressPercent(received: number, due: number): number {
   if (!(due > 0)) return 0;
-  return Math.min(100, Math.max(0, Math.round((received / due) * 100)));
+  return Math.min(100, Math.max(0, Math.floor((received * 100) / due)));
 }
