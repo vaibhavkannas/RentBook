@@ -21,7 +21,7 @@ import type {
   YearMonth,
 } from "@/lib/domain/types";
 import { addMonths, compareYm, ymKey } from "@/lib/domain/year-month";
-import { AppError, conflict, sheetStructure, unknownPortion, validation } from "@/lib/errors";
+import { AppError, conflict, sheetStructure, unconfirmed, unknownPortion, validation } from "@/lib/errors";
 import { formatDay, formatMonthTitle, formatRupees, wholeRupeesMessage } from "@/lib/format";
 import { RELOAD_HINT, RELOAD_STEP, reloadThen } from "@/lib/recovery-hint";
 import { errorLogFields, logEvent } from "@/lib/server/log";
@@ -372,6 +372,10 @@ type WrittenCell = { col: number; value: unknown };
 
 const isEmptyCell = (cell: unknown) => cell === undefined || cell === null || cell === "";
 
+/** True when the row holds each of these cells: the same value, or nothing where nothing was meant. */
+const holds = (stored: unknown[], cells: WrittenCell[]) =>
+  cells.every(({ col, value }) => (isEmptyCell(value) ? isEmptyCell(stored[col]) : stored[col] === value));
+
 /**
  * Reads the row just written (ONE read, unformatted) and refuses with a conflict when a cell this request
  * wrote does not hold what was written: the write did not land, or someone changed the cell a moment
@@ -394,10 +398,92 @@ async function confirmWritten(ctx: SheetsContext, row: number, written: WrittenC
     );
     return;
   }
-  const same = written.every(({ col, value }) =>
-    isEmptyCell(value) ? isEmptyCell(stored[col]) : stored[col] === value,
+  if (!holds(stored, written)) throw conflict(NOT_SAVED_MESSAGE);
+}
+
+/** What a person is told when a payment, an edit or an undo is "unconfirmed" (see writeEntryCells). */
+export const UNCONFIRMED_SAVE_MESSAGE = `Google didn't confirm the save, so it may or may not be in your Sheet. ${reloadThen("check before trying again")}`;
+export const UNCONFIRMED_UNDO_MESSAGE = `Google didn't confirm the undo, so the payment may or may not still be in your Sheet. ${reloadThen("check before trying again")}`;
+
+/**
+ * The longest wait for the read that follows a lost write. Google may already have used up the 10 seconds of a call, and the
+ * request is cut off after 15, so this read cannot have 10 of its own.
+ */
+export const LOST_WRITE_READ_LIMIT_MS = 2_500;
+
+/** Failures that say Google refused the write: nothing was done, so there is nothing to look for. */
+const isRefusal = (error: unknown) =>
+  error instanceof AppError && ["config", "sheet-structure", "validation"].includes(error.code);
+
+/** The row as it is now, or null when it could not be read within LOST_WRITE_READ_LIMIT_MS. */
+async function readRowSoon(ctx: SheetsContext, row: number): Promise<unknown[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reading = ctx.gateway.getValues(ctx.scheduleTab, `A${row}:ZZ${row}`, "UNFORMATTED_VALUE").then(
+    (values) => values[0] ?? [],
+    (error: unknown) => {
+      logEvent("warn", "read-back-failed", errorLogFields(error, `Schedule row ${row} could not be read after a write whose answer was lost`));
+      return null;
+    },
   );
-  if (!same) throw conflict(NOT_SAVED_MESSAGE);
+  const timedOut = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), LOST_WRITE_READ_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([reading, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Writes one portion's cells in `row` of the Schedule (its tenant, count and amount, then a typed total when there is one), all in
+ * one request, and checks them. `before` is the entry the row holds now, null for none.
+ *
+ * A write that fails is not always a write that was not done: Google can save it and its answer can be lost (a timeout, a dropped
+ * connection). So after any failure that is not a plain refusal the row is read, once and briefly:
+ *  - it holds what was written: the write is done, and the caller carries on as after any other;
+ *  - it still holds what was there before: the write was not done, and the failure is passed on as it was;
+ *  - it could not be read, or holds something else: nobody knows, and that is the "unconfirmed" error, with `unsure` as its words.
+ * "Too many requests" is itself a refusal, but the gateway may have tried before it and lost that answer, so the row is read then
+ * too; when that read fails as well, the refusal stands.
+ */
+async function writeEntryCells(
+  ctx: SheetsContext,
+  row: number,
+  cells: WrittenCell[],
+  before: PortionEntry | null,
+  unsure: string,
+): Promise<void> {
+  try {
+    await ctx.gateway.updateValues(
+      cells.map(({ col, value }) => ({ tab: ctx.scheduleTab, a1: `${colLetter(col)}${row}`, values: [[value]] })),
+    );
+  } catch (error) {
+    if (isRefusal(error)) throw error;
+    const stored = await readRowSoon(ctx, row);
+    if (stored === null) {
+      if (error instanceof AppError && error.code === "rate-limited") throw error;
+      logEvent("warn", "write-answer-lost", errorLogFields(error, `Schedule row ${row}: a write failed and the row could not be read, so it is not known whether it was saved`));
+      throw unconfirmed(unsure);
+    }
+    if (holds(stored, cells)) {
+      logEvent("warn", "write-answer-lost", errorLogFields(error, `Schedule row ${row}: a write failed but the row holds it, so it was saved; carrying on`));
+      return;
+    }
+    const [tenant, count, amount] = cells;
+    // The entry's name was trimmed when it was read, and a name typed by hand can have spaces around it.
+    const found = [...stored];
+    if (typeof found[tenant.col] === "string") found[tenant.col] = text(found[tenant.col]).trim();
+    const old: WrittenCell[] = [
+      { col: tenant.col, value: before?.tenant },
+      { col: count.col, value: before?.count },
+      { col: amount.col, value: before?.amount },
+    ];
+    if (holds(found, old)) throw error;
+    logEvent("warn", "write-answer-lost", errorLogFields(error, `Schedule row ${row}: a write failed and the row holds neither the old nor the new values`));
+    throw unconfirmed(unsure);
+  }
+  await confirmWritten(ctx, row, cells);
 }
 
 async function logPaymentUnchecked(
@@ -513,7 +599,6 @@ async function logPaymentUnchecked(
   const typedTotal = await typedTotalCol(ctx, loaded.layout, totalRow);
   const rowNumber = await ensureMonthRow(ctx, loaded, input.month, typedTotal);
   const cols = columnsOf(loaded.layout, portion.id);
-  const at = (col: number) => `${colLetter(col)}${rowNumber}`;
 
   const cells: WrittenCell[] = [
     { col: cols.tenant, value: tenant },
@@ -526,10 +611,7 @@ async function logPaymentUnchecked(
       .map((p) => monthRow?.entries.get(p.id)?.amount);
     cells.push({ col: typedTotal, value: sumAmounts(others) + input.amount });
   }
-  await ctx.gateway.updateValues(
-    cells.map(({ col, value }) => ({ tab: ctx.scheduleTab, a1: at(col), values: [[value]] })),
-  );
-  await confirmWritten(ctx, rowNumber, cells);
+  await writeEntryCells(ctx, rowNumber, cells, existing, UNCONFIRMED_SAVE_MESSAGE);
 
   const action: LogAction = existing ? "Edited" : "Logged";
   const logRow: LogRow = [
@@ -645,7 +727,6 @@ async function undoPaymentUnchecked(
   }
 
   const cols = columnsOf(loaded.layout, portion.id);
-  const at = (col: number) => `${colLetter(col)}${monthRow.rowNumber}`;
   const cells: WrittenCell[] = [
     { col: cols.tenant, value: "" },
     { col: cols.count, value: "" },
@@ -658,10 +739,7 @@ async function undoPaymentUnchecked(
       .map((p) => monthRow.entries.get(p.id)?.amount);
     cells.push({ col: typedTotal, value: sumAmounts(others) });
   }
-  await ctx.gateway.updateValues(
-    cells.map(({ col, value }) => ({ tab: ctx.scheduleTab, a1: at(col), values: [[value]] })),
-  );
-  await confirmWritten(ctx, monthRow.rowNumber, cells);
+  await writeEntryCells(ctx, monthRow.rowNumber, cells, existing, UNCONFIRMED_UNDO_MESSAGE);
 
   const logRow: LogRow = [
     options.now.toISOString(),

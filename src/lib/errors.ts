@@ -11,7 +11,8 @@ export class AppError extends Error {
       | "sheet-structure"
       | "config"
       | "rate-limited"
-      | "unavailable",
+      | "unavailable"
+      | "unconfirmed",
     message: string,
     readonly details?: Record<string, unknown>,
     /** The HTTP status to answer with, when it is not the usual one of the code (415 and 413 are "validation"). */
@@ -69,6 +70,12 @@ export const rateLimited = () =>
 /** Google answered 5xx or could not be reached at all. Nothing the owner did; trying again later usually works. */
 export const unavailable = () =>
   new AppError("unavailable", "Google isn't responding. Try again in a minute.");
+
+/**
+ * A change was sent to Google, no answer came back, and the Sheet could not say afterwards whether it is there. It is NOT "not
+ * saved": the screen must be loaded again and looked at before anyone tries again. `message` says what may have been done.
+ */
+export const unconfirmed = (message: string) => new AppError("unconfirmed", message);
 
 /**
  * What a person who is not the owner is told about a connection problem (a config error): the detail is about

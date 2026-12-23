@@ -129,11 +129,17 @@ The save may or may not have gone through. Do as it says: open another tab at th
 
 > "Couldn't confirm that the undo went through."
 
+> "Google didn't confirm the save, so it may or may not be in your Sheet. Tap another tab at the bottom of the screen and come back, then check before trying again."
+
+> "Google didn't confirm the undo, so the payment may or may not still be in your Sheet. Tap another tab at the bottom of the screen and come back, then check before trying again."
+
 > "Couldn't confirm that the change went through."
 
 > "Couldn't confirm that your Sheet was prepared."
 
 > "Couldn't reach the server. Try again."
+
+After one of the two that begin "Google didn't confirm", the Payments Log has no line for the change. If the card shows that it was made, add the line by hand.
 
 > "Something went wrong on our side. Try again."
 
