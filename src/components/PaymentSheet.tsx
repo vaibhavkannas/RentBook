@@ -210,7 +210,10 @@ export default function PaymentSheet({
     const change: Change | null = writes
       ? mode === "new-tenant"
         ? { kind: "new-tenant", portionId, tenant: tenantName.trim(), amount: request.body.amount }
-        : { kind: mode, portionId, amount: request.body.amount }
+        : // A Replace after a duplicate warning is an edit of the payment the warning named, whose tenant and count stay.
+          request.body.expected
+          ? { kind: "edit", portionId, amount: request.body.amount, entry: request.body.expected }
+          : { kind: "log", portionId, amount: request.body.amount }
       : null;
     const hooks: WriteHooks = {
       begin: () => change && writes?.begin(monthKey, change),

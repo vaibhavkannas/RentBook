@@ -1,4 +1,6 @@
-import type { MonthView, PortionCard } from "@/lib/domain/types";
+import { LATER_ENTRY_REASON, monthTotals, rentReference } from "@/lib/domain/month-view";
+import { sameTenantName } from "@/lib/domain/tenancy";
+import type { MonthView, PortionCard, PortionEntry } from "@/lib/domain/types";
 
 /**
  * What the month screen shows while a change is on its way to the Sheet. A card is changed on the screen at once (a payment
@@ -9,64 +11,64 @@ import type { MonthView, PortionCard } from "@/lib/domain/types";
 
 export type Change =
   | { kind: "log"; portionId: string; amount: number }
-  | { kind: "edit"; portionId: string; amount: number }
+  /** `entry` is the payment being edited, as the person saw it: the card from the server may not have it yet (a payment just logged). */
+  | { kind: "edit"; portionId: string; amount: number; entry?: PortionEntry }
   | { kind: "undo"; portionId: string }
   | { kind: "new-tenant"; portionId: string; tenant: string; amount: number };
 
-/** The card as it will be once the change is saved. The card it is given is not changed. */
+/** The card paid with `entry`, measured as the server measures it. It keeps `next`, as a paid card from the server does. */
+function paidWith(card: PortionCard, entry: PortionEntry): PortionCard {
+  const next = card.next ?? card.nextIfRelet ?? null;
+  const reference = rentReference(entry, next);
+  const tenant = card.entry?.tenant ?? card.next?.tenant;
+  return {
+    ...card,
+    status: "paid",
+    entry,
+    next,
+    vacancy: null,
+    // Details are shown only for the tenant they belong to.
+    tenancy: tenant !== undefined && sameTenantName(tenant, entry.tenant) ? card.tenancy : null,
+    rentReference: reference,
+    rentDifference: reference === null ? null : entry.amount - reference,
+    undoBlockedReason: card.entry ? card.undoBlockedReason : card.laterEntry ? LATER_ENTRY_REASON : null,
+  };
+}
+
+/** The card with its payment undone: vacant when that is what is left, else what was due before the payment, or a portion never let. */
+function undone(card: PortionCard): PortionCard {
+  const vacancy = card.vacancyIfUndone ?? null;
+  const next = vacancy ? null : card.next;
+  return {
+    ...card,
+    status: vacancy ? "vacant" : next ? "pending" : "needs-tenant",
+    entry: null,
+    next,
+    vacancy,
+    tenancy: vacancy ? null : card.tenancy,
+    rentReference: next?.suggestedAmount ?? null,
+    rentDifference: null,
+    undoBlockedReason: null,
+  };
+}
+
+/**
+ * The card as it will be once the change is saved, by the rules the server draws the month with (see month-view.ts), so the
+ * figures do not move again when the real data arrives. The card it is given is not changed.
+ */
 export function applyChange(card: PortionCard, change: Change): PortionCard {
   switch (change.kind) {
-    case "log": {
-      if (!card.next) return card;
-      // The first payment of a new cycle is the rent of the cycle; any other is measured against the suggested rent.
-      const reference = card.next.startsNewCycle ? change.amount : card.next.suggestedAmount;
-      return {
-        ...card,
-        status: "paid",
-        entry: { tenant: card.next.tenant, count: card.next.count, amount: change.amount },
-        next: null,
-        rentReference: reference,
-        rentDifference: change.amount - reference,
-        undoBlockedReason: null,
-      };
-    }
+    case "log":
+      return card.next ? paidWith(card, { tenant: card.next.tenant, count: card.next.count, amount: change.amount }) : card;
     case "edit": {
-      if (!card.entry) return card;
-      return {
-        ...card,
-        entry: { ...card.entry, amount: change.amount },
-        rentDifference: card.rentReference === null ? null : change.amount - card.rentReference,
-      };
+      const entry = change.entry ?? card.entry;
+      return entry ? paidWith(card, { ...entry, amount: change.amount }) : card;
     }
-    case "undo": {
-      if (!card.entry) return card;
-      return {
-        ...card,
-        status: "pending",
-        entry: null,
-        next: {
-          tenant: card.entry.tenant,
-          count: card.entry.count,
-          suggestedAmount: card.entry.amount,
-          previousAmount: card.entry.amount,
-          startsNewCycle: false,
-        },
-        rentDifference: null,
-        undoBlockedReason: null,
-      };
-    }
+    case "undo":
+      return card.entry ? undone(card) : card;
     case "new-tenant":
-      return {
-        ...card,
-        status: "paid",
-        entry: { tenant: change.tenant, count: 1, amount: change.amount },
-        next: null,
-        vacancy: null,
-        tenancy: null,
-        rentReference: null,
-        rentDifference: null,
-        undoBlockedReason: null,
-      };
+      // The details typed for the new tenant are not on the card until the page has loaded again.
+      return { ...paidWith(card, { tenant: change.tenant, count: 1, amount: change.amount }), tenancy: null };
   }
 }
 
@@ -125,27 +127,20 @@ export function savingIds(overlay: Overlay, monthKey: string): Set<string> {
 }
 
 /**
- * The month as it will be once its changes are saved: the cards changed, and what was received, what is due, the difference and
- * the count of paid portions moved by what each change does. The very same view when the month has nothing on its way.
+ * The month as it will be once its changes are saved: the cards changed, and the figures worked out from them as the server
+ * does. A switched-off portion with neither a payment nor rent due has no card, so an undo can take its card away. The very same
+ * view when the month has nothing on its way.
  */
 export function applyOverlay(view: MonthView, overlay: Overlay, monthKey: string): MonthView {
   const mine = Object.entries(overlay).filter(([key]) => key.startsWith(`${monthKey}|`));
   if (mine.length === 0) return view;
-  let { received, due, difference, paidCount } = view;
-  const cards = view.cards.map((card) => {
-    const entry = mine.find(([, e]) => e.change.portionId === card.portionId)?.[1];
-    if (!entry) return card;
-    const after = applyChange(card, entry.change);
-    if (after === card) return card;
-    received += (after.entry?.amount ?? 0) - (card.entry?.amount ?? 0);
-    paidCount += (after.status === "paid" ? 1 : 0) - (card.status === "paid" ? 1 : 0);
-    difference += (after.rentDifference ?? 0) - (card.rentDifference ?? 0);
-    // A new tenant, and the first payment of a new cycle, make the amount the rent that is due.
-    if (entry.change.kind === "new-tenant") due += entry.change.amount;
-    else if (entry.change.kind === "log" && card.next?.startsNewCycle) due += entry.change.amount - card.next.suggestedAmount;
-    return after;
-  });
-  return { ...view, cards, received, due, difference, paidCount };
+  const cards = view.cards
+    .map((card) => {
+      const entry = mine.find(([, e]) => e.change.portionId === card.portionId)?.[1];
+      return entry ? applyChange(card, entry.change) : card;
+    })
+    .filter((card) => !card.inactive || card.status === "paid" || card.status === "pending");
+  return { ...view, cards, ...monthTotals(cards) };
 }
 
 /** What the month screen gives a sheet to change a card with while its request is on the way. */

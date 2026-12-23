@@ -179,7 +179,8 @@ describe("the loads and the writes of the month screen share one clock", () => {
     const screen = read("MonthScreen.tsx");
     expect(screen).toMatch(/clock\.startLoad\(\);\s*startQuietRefresh/);
     expect(screen).toMatch(/onStart=\{clock\.startLoad\}/);
-    expect(screen).toMatch(/settleWrite\(o, month, portionId, clock\.confirmWrite\(\), clock\.now\(\)\)/);
+    // the write's number is taken outside the state updater, which React may run after the next load has taken its own
+    expect(screen).toMatch(/const seq = clock\.confirmWrite\(\);[\s\S]*?setOverlay\(\(o\) => settleWrite\(o, month, portionId, seq, at\)\)/);
     expect(screen).toMatch(/noteRefresh: \(\) => void clock\.startLoad\(\)/);
     expect(screen).toMatch(/useEffect\(\(\) => clock\.arrive\(\), \[views, clock\]\)/);
     for (const name of ["PaymentSheet.tsx", "UndoSheet.tsx"]) expect(read(name), name).toMatch(/writes\?\.noteRefresh\(\);\s*router\.refresh\(\);/);

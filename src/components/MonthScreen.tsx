@@ -96,7 +96,12 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
   const writes = useMemo<Writes>(
     () => ({
       begin: (month, change) => setOverlay((o) => beginWrite(o, month, change)),
-      settle: (month, portionId) => setOverlay((o) => settleWrite(o, month, portionId, clock.confirmWrite(), clock.now())),
+      settle: (month, portionId) => {
+        // The write takes its number now, before the load that is asked for next takes its own. React may run the updater later.
+        const seq = clock.confirmWrite();
+        const at = clock.now();
+        setOverlay((o) => settleWrite(o, month, portionId, seq, at));
+      },
       rollback: (month, portionId) => setOverlay((o) => rollbackWrite(o, month, portionId)),
       noteRefresh: () => void clock.startLoad(),
       busy: (month, portionId) => savingIds(latestOverlay.current, month).has(portionId),

@@ -31,7 +31,8 @@ const paid = (portionId = "p2", amount = 12700): PortionCard => ({
   cycleLength: 11,
   status: "paid",
   entry: { tenant: "Bala", count: 2, amount },
-  next: null,
+  // A paid card keeps what was due before its payment, as deriveMonthView leaves it.
+  next: { tenant: "Bala", count: 2, suggestedAmount: 12700, previousAmount: 12700, startsNewCycle: false },
   undoBlockedReason: null,
   tenancy: null,
   rentReference: 12700,
@@ -65,7 +66,8 @@ describe("what a card looks like while its change is on the way", () => {
     const after = applyChange(pending(), { kind: "log", portionId: "p1", amount: 5450 });
     expect(after.status).toBe("paid");
     expect(after.entry).toEqual({ tenant: "Asha", count: 4, amount: 5450 });
-    expect(after.next).toBeNull();
+    // as the server's paid card does, so an undo of it knows what is due again
+    expect(after.next).toEqual(pending().next);
     expect(after.rentDifference).toBe(0);
     expect(after.undoBlockedReason).toBeNull();
   });
@@ -88,8 +90,8 @@ describe("what a card looks like while its change is on the way", () => {
     expect(after.rentDifference).toBe(-700);
   });
 
-  it("turns a paid card pending again for an undo, suggesting what was received", () => {
-    const after = applyChange(paid(), { kind: "undo", portionId: "p2" });
+  it("turns a paid card pending again for an undo, suggesting the rent that was due before the payment", () => {
+    const after = applyChange(paid("p2", 1270), { kind: "undo", portionId: "p2" });
     expect(after.status).toBe("pending");
     expect(after.entry).toBeNull();
     expect(after.next).toMatchObject({ tenant: "Bala", count: 2, suggestedAmount: 12700, startsNewCycle: false });

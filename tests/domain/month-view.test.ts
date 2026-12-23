@@ -8,7 +8,7 @@ import {
 import { summarize, type Tenancy } from "@/lib/domain/tenancy";
 import type { YearMonth } from "@/lib/domain/types";
 import { parseSchedule } from "@/lib/sheets/schedule";
-import { baseSchedule, monthCell, PORTIONS, scheduleRow, TOTAL_HEADER } from "../support/fixtures";
+import { baseSchedule, monthCell, parsedRows, PORTIONS, scheduleRow, TOTAL_HEADER } from "../support/fixtures";
 
 const { rows } = parseSchedule(baseSchedule(), PORTIONS, TOTAL_HEADER);
 const card = (view: ReturnType<typeof deriveMonthView>, id: string) =>
@@ -626,7 +626,21 @@ describe("vacant cards", () => {
         undoBlockedReason: null,
         tenancy: null,
         vacancy: { since: "2026-10-20", previousTenant: "Asha" },
+        // what the month screen measures by if Asha comes back, before the page has loaded again
+        nextIfRelet: { tenant: "Asha", count: 5, suggestedAmount: 5450, previousAmount: 5450, startsNewCycle: false },
       });
+    }
+  });
+
+  it("tells a paid card what an undo would leave, and an unpaid one that a later month has an entry, only when there is something to tell", () => {
+    const paidAgain = parsedRows([2026, 9, [["Asha", 3, 5450]]], [2026, 11, [["Hari", 1, 6000]]]);
+    const left = { ...ASHA_LEFT, moveOut: "2026-09-30" };
+    const paid = card(deriveMonthView(paidAgain, PORTIONS, NOV, [left]), "p1");
+    expect(paid).toMatchObject({ status: "paid", vacancy: null, vacancyIfUndone: { since: "2026-09-30", previousTenant: "Asha" } });
+    expect(card(deriveMonthView(paidAgain, PORTIONS, OCT, [left]), "p1")).toMatchObject({ status: "vacant", laterEntry: true });
+    expect(card(deriveMonthView(paidAgain, PORTIONS, OCT), "p1")).toMatchObject({ status: "pending", laterEntry: true });
+    for (const plain of deriveMonthView(withOctober, PORTIONS, OCT).cards) {
+      for (const field of ["vacancyIfUndone", "laterEntry", "nextIfRelet"]) expect(plain, plain.portionId).not.toHaveProperty(field);
     }
   });
 

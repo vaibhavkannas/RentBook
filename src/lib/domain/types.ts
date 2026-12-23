@@ -82,6 +82,17 @@ export type PortionCard = {
    * other card.
    */
   inactive?: boolean;
+  /**
+   * What the card would need to know about another state of it, for the month screen to show a change before the page has loaded
+   * again (see src/lib/optimistic.ts). Each is there only when it says something, and nothing else reads them.
+   *
+   * On a paid card: the vacancy it would show if its payment were undone.
+   */
+  vacancyIfUndone?: Vacancy;
+  /** On a card that is not paid: true when a later month has an entry, so a payment logged now could not be undone. */
+  laterEntry?: boolean;
+  /** On a vacant card: the next payment had the tenant not left. It is the rent to measure by when the same tenant comes back. */
+  nextIfRelet?: NextPayment;
 };
 
 export type MonthView = {
