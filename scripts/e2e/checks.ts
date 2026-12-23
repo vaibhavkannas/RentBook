@@ -868,7 +868,7 @@ const moveOut: Check = {
     await open(run, page, "/tenants/p3");
     await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
     await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");
-    await toast(page, moveOutToastText("Chitra", P3, today));
+    await toast(page, moveOutToastText("Chitra", P3, today, today));
     // The month the toast names shows the portion vacant.
     const vacantFrom = ymKey(firstVacantMonth(today));
     await open(run, page, vacantFrom === months(run).key ? "/" : `/?month=${vacantFrom}`);

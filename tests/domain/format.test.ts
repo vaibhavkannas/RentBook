@@ -72,6 +72,15 @@ describe("formatSavedAt", () => {
     expect(formatSavedAt("2028-02-29T04:30:00.000Z", new Date("2028-03-01T00:00:00Z"))).toMatch(/^29 Feb, 10:00\s?am$/i);
     expect(formatSavedAt("2028-02-29T04:30:00.000Z", new Date("2029-02-28T00:00:00Z"))).toMatch(/^29 Feb 2028, 10:00\s?am$/i);
   });
+  it("shortens September as every other date of the app does: Sep, never Sept", () => {
+    expect(formatSavedAt("2026-09-01T04:30:00.000Z", IN_2026)).toBe("1 Sep, 10:00 am");
+    expect(formatSavedAt("2025-09-01T04:30:00.000Z", IN_2026)).toBe("1 Sep 2025, 10:00 am");
+    expect(formatDay("2026-09-01")).toBe("1 Sep 2026");
+  });
+  it("writes noon and midnight as 12", () => {
+    expect(formatSavedAt("2026-10-05T06:30:00.000Z", IN_2026)).toBe("5 Oct, 12:00 pm");
+    expect(formatSavedAt("2026-10-04T18:35:00.000Z", IN_2026)).toBe("5 Oct, 12:05 am");
+  });
   it("compares with the clock when it is not told what now is", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T06:30:00Z") });
     try {

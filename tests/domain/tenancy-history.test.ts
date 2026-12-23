@@ -139,6 +139,16 @@ describe("the words of an entry", () => {
     expect(entry.lines).toEqual(["Advance status changed from Held to Refunded.", "Refund set to ₹ 18,000.", "Notes changed."]);
   });
 
+  it("Moved out on a day still to come: the move-out was set for it, until the day itself (India time)", () => {
+    const rows = [item({ action: "Moved out", field: "Move-out date", oldValue: "", newValue: "2027-03-15" })];
+    const titleAt = (now: string) => historyEntries(rows, NAMES, null, new Date(now)).entries[0].title;
+    expect(titleAt("2026-11-03T09:30:00Z")).toBe("Asha's move-out was set for 15 Mar 2027.");
+    expect(titleAt("2027-03-14T18:29:00Z")).toBe("Asha's move-out was set for 15 Mar 2027.");
+    expect(titleAt("2027-03-14T18:30:00Z")).toBe("Asha moved out on 15 Mar 2027.");
+    const gone = [item({ tenancyId: "t-gone", action: "Moved out", field: "Move-out date", newValue: "2027-03-15" })];
+    expect(historyEntries(gone, NAMES, null, NOW).entries[0].title).toBe("A past tenant's move-out was set for 15 Mar 2027.");
+  });
+
   it("Moved out, with no day in the rows: still says so, and keeps the other lines", () => {
     const [entry] = one([item({ action: "Moved out", field: "Refund", oldValue: "", newValue: 500 })]);
     expect(entry.title).toBe("Asha moved out.");

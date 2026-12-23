@@ -1,6 +1,6 @@
 import { whoText } from "@/lib/activity-view";
 import { formatDay, formatRupees, formatSavedAt, indiaDayKey } from "@/lib/format";
-import { isValidIsoDay } from "@/lib/domain/year-month";
+import { isValidIsoDay, todayIso } from "@/lib/domain/year-month";
 import type { TenancyLogItem } from "@/lib/sheets/tenancy-log-store";
 
 /**
@@ -136,7 +136,13 @@ function toEntry(
       title = rows.some(openedAgain) ? sentence(`${tenant}'s tenancy was opened again.`) : `Details changed for ${tenant}.`;
       break;
     case "Moved out":
-      title = sentence(moved ? `${tenant} moved out on ${formatDay(moved.day)}.` : `${tenant} moved out.`);
+      title = sentence(
+        moved === null
+          ? `${tenant} moved out.`
+          : moved.day > todayIso(now)
+            ? `${tenant}'s move-out was set for ${formatDay(moved.day)}.`
+            : `${tenant} moved out on ${formatDay(moved.day)}.`,
+      );
       break;
     case "Closed":
       title = sentence(

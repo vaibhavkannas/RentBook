@@ -23,6 +23,9 @@ import { undoToastText } from "@/lib/undo-copy";
 
 // What the toast says after each save: the portion first (several cards share the screen), then what happened.
 
+/** A day after every move-out below that has happened. */
+const TODAY = "2027-01-01";
+
 describe("the toast after logging a payment", () => {
   it("names the portion, the amount and the month", () => {
     expect(logToastText("Ground floor", 10000, "October 2026")).toBe("Ground floor: ₹ 10,000 logged for October 2026");
@@ -77,17 +80,23 @@ describe("the toast after saving settings, tenancy details and a move-out", () =
     expect(DETAILS_SAVED_TOAST).toBe("Details saved");
   });
 
+  it("says who will move out when the day has not come yet, and 'has moved out' from the day itself", () => {
+    expect(moveOutToastText("Asha", "Attic", "2027-03-15", "2026-10-17")).toBe("Asha will move out on 15 Mar 2027. Attic is vacant from April 2027.");
+    expect(moveOutToastText("Asha", "Attic", "2026-10-18", "2026-10-17")).toBe("Asha will move out on 18 Oct 2026. Attic is vacant from November 2026.");
+    expect(moveOutToastText("Asha", "Attic", "2026-10-17", "2026-10-17")).toBe("Asha has moved out. Attic is vacant from November 2026.");
+  });
+
   it("says who has moved out, and from which month the portion is vacant", () => {
     // Deliberate change (3-10): the toast was "Asha has moved out" and now also says what happens to the portion.
-    expect(moveOutToastText("Asha", "Ground floor", "2026-10-20")).toBe(
+    expect(moveOutToastText("Asha", "Ground floor", "2026-10-20", TODAY)).toBe(
       "Asha has moved out. Ground floor is vacant from November 2026.",
     );
   });
 
   it("names the month of the move-out when it is on the 1st, and the month after otherwise, over a year end", () => {
-    expect(moveOutToastText("Asha", "Attic", "2026-11-01")).toBe("Asha has moved out. Attic is vacant from November 2026.");
-    expect(moveOutToastText("Asha", "Attic", "2026-11-02")).toBe("Asha has moved out. Attic is vacant from December 2026.");
-    expect(moveOutToastText("Asha", "Attic", "2026-12-31")).toBe("Asha has moved out. Attic is vacant from January 2027.");
+    expect(moveOutToastText("Asha", "Attic", "2026-11-01", TODAY)).toBe("Asha has moved out. Attic is vacant from November 2026.");
+    expect(moveOutToastText("Asha", "Attic", "2026-11-02", TODAY)).toBe("Asha has moved out. Attic is vacant from December 2026.");
+    expect(moveOutToastText("Asha", "Attic", "2026-12-31", TODAY)).toBe("Asha has moved out. Attic is vacant from January 2027.");
   });
 });
 

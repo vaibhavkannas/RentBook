@@ -8,6 +8,7 @@ import { Notice } from "@/components/ui/Notice";
 import { SlowHint } from "@/components/ui/SlowHint";
 import { useToast } from "@/components/ui/Toast";
 import type { AdvanceStatus } from "@/lib/domain/tenancy";
+import { todayIso } from "@/lib/domain/year-month";
 import { afterEdit, fieldProblem, plainMessage, plainProblem, problemAt, type FormProblem } from "@/lib/form-errors";
 import { HISTORY_NOT_SAVED, settleHistory } from "@/lib/history-retry";
 import { sendJson } from "@/lib/post-json";
@@ -118,7 +119,8 @@ export default function MoveOutForm({
     if (sent.kind === "answer" && sent.body.ok) {
       // The refreshed page shows the tenancy as a past one and replaces this form. Until then it stays disabled.
       applyPageMove(router, pageAfterSave(portionId, noticeShown, monthKey));
-      toast.show(moveOutToastText(tenant, portionName, request.body.moveOut));
+      const today = todayIso(new Date());
+      toast.show(moveOutToastText(tenant, portionName, request.body.moveOut, today));
       // The move-out is saved. Its history is settled in the background, one automatic retry at most.
       void settleHistory(sent.body).then((ok) => ok || toast.show(HISTORY_NOT_SAVED));
       return;

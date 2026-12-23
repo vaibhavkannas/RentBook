@@ -46,16 +46,6 @@ export function formatDay(iso: string): string {
   return `${day} ${monthName(month, false)} ${year}`;
 }
 
-const SAVED_AT_PARTS = {
-  timeZone: APP_TIME_ZONE,
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-} as const;
-const savedAt = new Intl.DateTimeFormat("en-IN", SAVED_AT_PARTS);
-const savedAtWithYear = new Intl.DateTimeFormat("en-IN", { ...SAVED_AT_PARTS, year: "numeric" });
-
 const dayInZone = new Intl.DateTimeFormat("en-CA", {
   timeZone: APP_TIME_ZONE,
   year: "numeric",
@@ -63,17 +53,17 @@ const dayInZone = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** The year a moment falls in, in the app's time zone. */
-const yearInZone = (date: Date) => dayInZone.format(date).slice(0, 4);
-
 /**
  * "2026-10-05T04:30:00.000Z" -> "5 Oct, 10:00 am" (India time), and "5 Oct 2026, 10:00 am" when `now` is in another year,
- * so the same day of two years never reads the same. Text that is not a time is returned unchanged.
+ * so the same day of two years never reads the same. The month is shortened as formatDay does it ("Sep", where Intl says
+ * "Sept"). Text that is not a time is returned unchanged.
  */
 export function formatSavedAt(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return (yearInZone(date) === yearInZone(now) ? savedAt : savedAtWithYear).format(date);
+  const [year, month, day] = dayInZone.format(date).split("-");
+  const thisYear = dayInZone.format(now).split("-")[0];
+  return `${Number(day)} ${monthName(Number(month), false)}${year === thisYear ? "" : ` ${Number(year)}`}, ${clockText(date)}`;
 }
 
 /**
@@ -110,15 +100,19 @@ const clockInZone = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-/**
- * The time of day of a saved-at time in the app's time zone: "2026-10-05T04:30:00.000Z" -> "10:00 am". Null when the
- * time cannot be read. The am or pm is added here, not taken from Intl, whose spelling and spacing differ by runtime.
- */
-export function formatTime(iso: string): string | null {
-  const date = readSavedAt(iso);
-  if (!date) return null;
+/** "10:00 am" in the app's time zone. The am or pm is added here, not taken from Intl, whose spelling and spacing differ by runtime. */
+function clockText(date: Date): string {
   const parts = clockInZone.formatToParts(date);
   const part = (type: "hour" | "minute") => parts.find((p) => p.type === type)?.value ?? "";
   const hour = Number(part("hour"));
   return `${hour % 12 === 0 ? 12 : hour % 12}:${part("minute")} ${hour < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * The time of day of a saved-at time in the app's time zone: "2026-10-05T04:30:00.000Z" -> "10:00 am". Null when the
+ * time cannot be read.
+ */
+export function formatTime(iso: string): string | null {
+  const date = readSavedAt(iso);
+  return date === null ? null : clockText(date);
 }
