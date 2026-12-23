@@ -104,6 +104,16 @@ export function occupancyFor(
   if (rows.some((row) => compareYm(row.month, month) === 0 && row.entries.get(portionId))) {
     return { state: "occupied" };
   }
+  return occupancyWithoutEntry(rows, tenancies, portionId, month);
+}
+
+/** Whether the portion has a tenant in `month` when the month has no entry for it: what it would be if its entry were undone. */
+export function occupancyWithoutEntry(
+  rows: ScheduleRow[],
+  tenancies: Tenancy[],
+  portionId: string,
+  month: YearMonth,
+): Occupancy {
   if (!latestEntryRow(rows, portionId, month)) return { state: "never" };
   const gone = leaver(rows, tenancies, portionId, month);
   // Days are written YYYY-MM-DD, so they compare as text. Moving out on the 1st makes that month vacant.

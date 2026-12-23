@@ -15,6 +15,9 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // A page load or a navigation that finds no connection waits and tries again when it is back. Without this the router falls back
+  // to a full browser navigation, and the app is replaced by the browser's own error page (see src/lib/safe-refresh.ts).
+  experimental: { useOffline: true },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

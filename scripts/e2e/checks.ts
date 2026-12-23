@@ -18,6 +18,8 @@ import {
   replaceToastText,
   SETTINGS_SAVED_TOAST,
 } from "@/lib/toast-copy";
+import { SAVE_UNCONFIRMED } from "@/lib/request-copy";
+import { OFFLINE_REFRESH_MESSAGE } from "@/lib/safe-refresh";
 import { undoConfirmationText, undoToastText } from "@/lib/undo-copy";
 import { CONFIG_FAULT_MESSAGE, LONG_PORTION, LONG_TENANT, PORTION_NAMES } from "../../tests/support/names";
 import { isPlainActivityAddress, leaked, scriptsWithoutNonce, type PwContext, type PwLocator, type PwPage } from "./helpers";
@@ -245,6 +247,16 @@ async function expand(page: PwPage, portion: string): Promise<void> {
   const line = card(page, portion).locator("h2 button");
   if ((await line.first().getAttribute("aria-expanded")) !== "true") await tap(line, `the ${portion} row`);
   await until(`the ${portion} row to open`, async () => (await line.first().getAttribute("aria-expanded")) === "true");
+  // The row opens with a movement: a tap in the middle of it can go down on a button and come up beside it, which is no tap.
+  const height = async () => (await card(page, portion).first().boundingBox())?.height;
+  let before = await height();
+  await until(`the ${portion} row to stop moving`, async () => {
+    await sleep(50);
+    const now = await height();
+    const still = now === before;
+    before = now;
+    return still;
+  });
 }
 
 /** The month screen's title, whichever month it shows. */
@@ -812,6 +824,147 @@ const lateMonth: Check = {
   },
 };
 
+// 6d. Undo on the toast, the second tap of a double tap, and no connection
+
+/** Undoes the payment of a portion from the undo sheet that is open. */
+async function confirmUndo(page: PwPage, portion: string): Promise<void> {
+  await see(dialog(page).getByRole("heading", { name: "Undo payment?" }), "the undo question");
+  await tap(dialog(page).getByRole("button", { name: "Undo payment", exact: true }), "Undo payment");
+  await toast(page, undoToastText(portion));
+  await see(pill(page, portion, "Unpaid"), `${portion} unpaid again`);
+}
+
+const toastUndo: Check = {
+  name: "toast-undo",
+  needs: ["save-error"],
+  async run(run) {
+    const { title: monthTitle } = months(run);
+    const { page } = await run.actor("owner");
+    await open(run, page, "/");
+    const sheet = await openLog(page, P3);
+    await tap(sheet.getByRole("button", { name: "Save to Sheet" }), "Save to Sheet");
+    // The button that opened the sheet is gone with the payment, so focus is on the row.
+    await until("focus on the saved row", () => page.evaluate<boolean>(`document.activeElement?.id === "portion-row-p3"`));
+    await toast(page, logToastText(P3, 9000, monthTitle));
+    await tap(page.getByRole("status").getByRole("button", { name: "Undo", exact: true }), "Undo on the toast");
+    await confirmUndo(page, P3);
+    await page.reload();
+    await ready(page);
+    await see(pill(page, P3, "Unpaid"), `${P3} unpaid after a reload`);
+  },
+};
+
+/** Taps the same place twice, 120 ms apart, as a double tap does. */
+async function doubleTap(page: PwPage, locator: PwLocator, what: string): Promise<void> {
+  await see(locator, what);
+  const box = await locator.first().boundingBox();
+  if (box === null) throw new Error(`${what} has no place on the screen`);
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await sleep(120);
+  await page.mouse.click(x, y);
+}
+
+const doubleTaps: Check = {
+  name: "double-taps",
+  async run(run) {
+    const { title: monthTitle } = months(run);
+    const { page } = await run.actor("owner");
+    await open(run, page, "/");
+    const unmoved = async (what: string) => {
+      await gone(dialog(page), "the sheet");
+      await sleep(600);
+      if (new URL(page.url()).pathname !== "/") throw new Error(`A double tap on ${what} went on to ${page.url()}`);
+      if (await dialog(page).count()) throw new Error(`A double tap on ${what} opened another sheet`);
+    };
+    await expand(page, P1);
+    await tap(card(page, P1).getByRole("button", { name: "Undo", exact: true }), `Undo on ${P1}`);
+    await doubleTap(page, dialog(page).getByRole("button", { name: "Keep", exact: true }), "Keep");
+    await unmoved("Keep");
+    await tap(page.getByRole("button", { name: new RegExp(`^${escape(monthTitle)}`) }), "the month title");
+    await doubleTap(page, dialog(page).getByRole("button", { name: "Close", exact: true }), "Close");
+    await unmoved("Close");
+    // The bar works again a moment later.
+    await tap(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Activity", exact: true }), "the Activity tab");
+    await arrive(page, "Activity", (url) => url.pathname === "/activity");
+  },
+};
+
+const noConnection: Check = {
+  name: "no-connection",
+  needs: ["two-sheets"],
+  async run(run) {
+    // The browser writes each request that finds no connection to its console.
+    run.expectsHttpError();
+    const { page, context } = await run.actor("owner");
+    const summary = page.getByRole("region", { name: "Month summary" });
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+    // A page that was loaded anew, or replaced by the browser's own error page, has lost this.
+    const kept = async (what: string) => {
+      if (!(await page.evaluate<boolean>("window.__kept === true"))) throw new Error(`The page was not kept: ${what}`);
+    };
+    let failPages = false;
+    let loseAnswer = false;
+    const isPage = (url: string) => /^https?:[/][/][^/]+[/]([?]|$)/.test(url);
+    await context.route(/^http:[/][/]localhost/, (route) => {
+      const { url, head } = { url: route.request().url(), head: route.request().method() === "HEAD" };
+      if (failPages && (head || url.includes("_rsc="))) return route.abort();
+      // While offline the router asks for the page's headers until they come (next/dist/client/components/offline.js). The server
+      // answers with a redirect to ?_rsc, which the policy's upgrade-insecure-requests turns into https: right for the real app,
+      // and a dead end on this run's http address. So the question is asked where the redirect leads.
+      return route.continue(head && isPage(url) ? { url: `${url}${url.includes("?") ? "&" : "?"}_rsc` } : undefined);
+    });
+    await context.route(/\/api\/payments$/, async (route) => {
+      if (!loseAnswer) return route.continue();
+      // The server saves the payment, and the connection goes before its answer is back.
+      await route.fetch();
+      await context.setOffline(true);
+      await route.abort();
+    });
+    await open(run, page, "/");
+    await page.evaluate("window.__kept = true");
+    try {
+      // Refresh while the browser knows it is offline.
+      await context.setOffline(true);
+      await see(summary.getByText(/Offline, updated/), "Offline in the summary");
+      await tap(refresh, "the refresh button");
+      await toast(page, OFFLINE_REFRESH_MESSAGE);
+      await sleep(1000);
+      await kept("Refresh while offline");
+      await context.setOffline(false);
+      await see(summary.getByText(/Updated just now/), "Updated just now, back online");
+      await kept("back online");
+      // Refresh while the browser says it is online and the request fails all the same.
+      failPages = true;
+      await tap(refresh, "the refresh button, with a connection that fails");
+      await sleep(1500);
+      await kept("Refresh with a connection that fails");
+      failPages = false;
+      await until("the refresh to finish once the connection works", async () => (await refresh.getAttribute("aria-busy")) === "false");
+      await kept("the refresh that was tried again");
+      // The connection goes during a save.
+      await expand(page, P3);
+      await tap(card(page, P3).getByRole("button", { name: "Undo", exact: true }), `Undo on ${P3}`);
+      await confirmUndo(page, P3);
+      loseAnswer = true;
+      const sheet = await openLog(page, P3);
+      await tap(sheet.getByRole("button", { name: "Save to Sheet" }), "Save to Sheet");
+      await toast(page, SAVE_UNCONFIRMED);
+      await see(card(page, P3).getByText("Not confirmed"), `Not confirmed on ${P3}`);
+      await sleep(7000);
+      await see(card(page, P3).getByText("Not confirmed"), `Not confirmed on ${P3}, still`);
+      await kept("a save that lost its connection");
+      loseAnswer = false;
+      await context.setOffline(false);
+      await gone(card(page, P3).getByText("Not confirmed"), "Not confirmed, back online");
+      await see(pill(page, P3, "Paid"), `${P3} Paid, as the Sheet has it`);
+      await kept("the look at the Sheet after it");
+    } finally {
+      await context.setOffline(false);
+    }
+  },
+};
+
 // 7 to 10. Logging, undoing and replacing a payment
 
 const logExisting: Check = {
@@ -873,6 +1026,36 @@ const duplicateReplace: Check = {
     await owner.reload();
     await ready(owner);
     await see(card(owner, P2).getByText(formatRupees(13000), { exact: true }), `${formatRupees(13000)} on ${P2} after a reload`);
+  },
+};
+
+const farDuplicate: Check = {
+  name: "far-duplicate",
+  needs: ["undo"],
+  async run(run) {
+    run.expectsHttpError();
+    const { title: monthTitle } = months(run);
+    const owner = (await run.actor("owner")).page;
+    const member = (await run.actor("member")).page;
+    // The owner types a far amount for a new cycle; before it is sent, a member logs the same month.
+    await open(run, owner, "/");
+    const sheet = await openLog(owner, P2);
+    await type(sheet.getByLabel("Amount received (₹)"), "20000", "the amount");
+    await open(run, member, "/");
+    const theirs = await openLog(member, P2);
+    await tap(theirs.getByRole("button", { name: "Save to Sheet" }), "Save to Sheet (member)");
+    await toast(member, logToastText(P2, 13335, monthTitle));
+    await tap(sheet.getByRole("button", { name: "Save to Sheet" }), "Save to Sheet (owner)");
+    await see(sheet.getByText(/the rent for the whole cycle/), "the whole-cycle question");
+    await tap(sheet.getByRole("button", { name: /^Yes, use/ }), "Yes, use");
+    await see(sheet.getByText(new RegExp(`already has ${escape(formatRupees(13335))} recorded for ${escape(monthTitle)}`)), "the duplicate warning");
+    if (await sheet.getByText(/the rent for the whole cycle/).count()) throw new Error("The whole-cycle question is asked again");
+    await tap(sheet.getByRole("button", { name: "Replace amount" }), "Replace amount");
+    await toast(owner, replaceToastText(P2, 20000));
+    await gone(dialog(owner), "the sheet: Replace has no more questions");
+    // Back as it was, for the journeys that follow.
+    await tap(owner.getByRole("status").getByRole("button", { name: "Undo", exact: true }), "Undo on the toast");
+    await confirmUndo(owner, P2);
   },
 };
 
@@ -1141,10 +1324,14 @@ export const CHECKS: readonly Check[] = [
   overdueState,
   appearance,
   saveError,
+  toastUndo,
+  doubleTaps,
   twoSheets,
   lateMonth,
+  noConnection,
   logExisting,
   undo,
+  farDuplicate,
   duplicateReplace,
   newTenant,
   vacant,

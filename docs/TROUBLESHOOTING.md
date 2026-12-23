@@ -129,17 +129,19 @@ A payment, an undo or a change of details that fails says so in its own box, and
 
 > "You're offline, so nothing was sent. Connect to the internet and try again."
 
+The month screen says **Offline** beside the age of the figures while there is no connection, and loads them again by itself when it is back.
+
+> "Couldn't confirm that the save went through. Check the card before trying again."
+
+The payment may or may not have been saved. Its card stays as it would be and says **Not confirmed** until the app has loaded the Sheet again, and then shows what is there. **Check** loads it once more. If the card is not paid after that, the payment did not go through: log it again.
+
 > "No answer after 30 seconds. It may still have saved. Tap another tab at the bottom of the screen and come back, then check before trying again."
 
 > "Couldn't confirm that the save went through. Check your connection. Tap another tab at the bottom of the screen and come back, then check before trying again."
 
-The save may or may not have gone through. Do as it says: open another tab at the bottom, come back, and look at the card (or **Activity**) before saving again, so a payment is not logged twice. The undo, a portion change, **Prepare my Sheet** and a tenant save have their own versions:
+These two are for tenant details, portions and Set up. The save may or may not have gone through. Do as it says: open another tab at the bottom, come back, and look before saving again. The undo of a payment, a portion change and **Prepare my Sheet** have their own versions:
 
-> "Couldn't confirm that the undo went through."
-
-> "Google didn't confirm the save, so it may or may not be in your Sheet. Tap another tab at the bottom of the screen and come back, then check before trying again."
-
-> "Google didn't confirm the undo, so the payment may or may not still be in your Sheet. Tap another tab at the bottom of the screen and come back, then check before trying again."
+> "Couldn't confirm that the undo went through. Check the card before trying again."
 
 > "Couldn't confirm that the change went through."
 
@@ -147,7 +149,7 @@ The save may or may not have gone through. Do as it says: open another tab at th
 
 > "Couldn't reach the server. Try again."
 
-After one of the two that begin "Google didn't confirm", the Payments Log has no line for the change. If the card shows that it was made, add the line by hand.
+After a payment, a change or an undo that couldn't be confirmed, the Payments Log may have no line for it. If the card shows that it was made, look in the log and add the line by hand if it is missing.
 
 > "Something went wrong on our side. Try again."
 

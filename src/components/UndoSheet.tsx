@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import type { PortionCard } from "@/lib/domain/types";
 import { HISTORY_NOT_SAVED, settleHistory } from "@/lib/history-retry";
 import type { Writes } from "@/lib/optimistic";
+import { OFFLINE_REFRESH_MESSAGE, safeRefresh } from "@/lib/safe-refresh";
 import { LOG_RETRY_UNCONFIRMED_MESSAGE, type LogRetryResponse } from "@/lib/payment-request";
 import { sendJson } from "@/lib/post-json";
 import { sendFailureMessage } from "@/lib/request-copy";
@@ -36,6 +37,8 @@ type Props = {
    * once and the sheet goes out of sight until the answer; without it the sheet waits for the answer, as it always did.
    */
   writes?: Writes;
+  /** What takes focus when the sheet closes and the button that opened it is gone. */
+  returnFocus?: (portionId: string) => HTMLElement | null;
 };
 
 type ApiBody = LogRetryResponse & {
@@ -48,7 +51,7 @@ type ApiBody = LogRetryResponse & {
   historyRetryToken?: string;
 };
 
-export default function UndoSheet({ monthKey, monthLabel, card, onClose, writes }: Props) {
+export default function UndoSheet({ monthKey, monthLabel, card, onClose, writes, returnFocus }: Props) {
   const router = useRouter();
   const toast = useToast();
   const parking = useParking(onClose);
@@ -86,15 +89,20 @@ export default function UndoSheet({ monthKey, monthLabel, card, onClose, writes 
     safeButton.current?.focus();
   }, [conflicted, logPending]);
 
+  /** Loads the page again, now or when the connection is back. */
+  const look = () =>
+    safeRefresh(() => {
+      writes?.noteRefresh();
+      router.refresh();
+    });
+
   async function undo() {
     const hooks: WriteHooks = {
       begin: () => writes?.begin(monthKey, { kind: "undo", portionId: card.portionId }),
       settle: () => writes?.settle(monthKey, card.portionId),
+      unsure: () => writes?.unsure(monthKey, card.portionId),
       rollback: () => writes?.rollback(monthKey, card.portionId),
-      refresh: () => {
-        writes?.noteRefresh();
-        router.refresh();
-      },
+      refresh: look,
     };
     if (writes?.busy(monthKey, card.portionId)) return setError("A change to this portion is still being saved. Wait a moment, then try again.");
     setBusy(true);
@@ -117,10 +125,14 @@ export default function UndoSheet({ monthKey, monthLabel, card, onClose, writes 
       return publishAway(undoOutcomeAway(step, { portion: card.name, monthLabel }), toast, () => {});
     }
     if (step.kind === "failed") {
+      if (writes && step.refresh) {
+        // It may have saved: the card stays as it is until the page has loaded again, and a look is offered, not a second try.
+        toast.show(step.message, { label: "Check", onPress: () => look() || toast.show(OFFLINE_REFRESH_MESSAGE) });
+        return onClose();
+      }
       setError(step.message);
       if (!writes) return;
-      // When the request may have saved, the words say to check first: offer a look at the Sheet, not a second try.
-      toast.show(step.message, step.refresh ? { label: "Check", onPress: hooks.refresh } : { label: "Try again", onPress: parking.reopen });
+      toast.show(step.message, { label: "Try again", onPress: parking.reopen });
       return parking.offerRetry();
     }
     if (step.kind === "conflict") {
@@ -167,6 +179,7 @@ export default function UndoSheet({ monthKey, monthLabel, card, onClose, writes 
       canClose={!busy}
       closeOnBackdrop={false}
       initialFocus={safeButton}
+      returnFocus={() => returnFocus?.(card.portionId) ?? null}
     >
       <h2 id="undo-title" className="text-lg font-semibold">
         Undo payment?

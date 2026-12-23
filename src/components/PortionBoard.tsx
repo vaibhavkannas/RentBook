@@ -16,6 +16,8 @@ type Props = {
   defaultDate: string;
   /** The portions whose change is on its way to the Sheet and not confirmed yet. */
   saving?: ReadonlySet<string>;
+  /** The portions whose change may or may not have saved. */
+  unsure?: ReadonlySet<string>;
   /** A row asked for a sheet (Log payment, Edit amount, Undo, Add tenant). */
   onAct?: (action: RowAction) => void;
   /** The New tenant button was pressed. */
@@ -30,7 +32,7 @@ const NONE: ReadonlySet<string> = new Set();
  * says what was asked for; the sheets, and the changes that are on their way, are the month screen's (so a sheet outlives a
  * switch of month while its request is answered).
  */
-export default function PortionBoard({ monthKey, cards, defaultDate, saving = NONE, onAct = NOBODY, onNewTenant = NOBODY }: Props) {
+export default function PortionBoard({ monthKey, cards, defaultDate, saving = NONE, unsure = NONE, onAct = NOBODY, onNewTenant = NOBODY }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   // Which row is open lives in a store the rows read, so a tap on a row does not draw the board again.
   const [openRow] = useState(createOpenRowStore);
@@ -69,6 +71,7 @@ export default function PortionBoard({ monthKey, cards, defaultDate, saving = NO
               defaultDate={defaultDate}
               store={openRow}
               saving={saving.has(card.portionId)}
+              unsure={unsure.has(card.portionId)}
               overdue={isOverdueCard(card, monthKey, defaultDate)}
               onAction={onAct}
             />

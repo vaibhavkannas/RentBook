@@ -231,7 +231,7 @@ describe("PaymentSheet on Sheet", () => {
     expect(src).toContain("Yes, use ");
     expect(src).toContain("Change amount");
     // only a log on a new cycle, and not a replace or an edit
-    expect(src).toMatch(/mode === "log" && card\.next\?\.startsNewCycle && !overwrite && !confirmedFar/);
+    expect(src).toMatch(/mode === "log" && card\.next\?\.startsNewCycle && !overwrite && confirmedFar !== request\.body\.amount && farFrom/);
   });
 
   it("says that what is logged on a new cycle becomes the rent for the cycle, with no allowance of a few rupees", () => {

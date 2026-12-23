@@ -3,6 +3,7 @@ import { LATER_ENTRY_LOG_REASON } from "@/lib/domain/month-view";
 import { createNoticeStore } from "@/lib/write-notices";
 import { paymentOutcomeAway, undoOutcomeAway } from "@/lib/write-outcome";
 import { TENANCY_NOT_SAVED_MESSAGE } from "@/lib/payment-request";
+import { SAVE_UNCONFIRMED } from "@/lib/request-copy";
 import { UNDO_CONFLICT_MESSAGE } from "@/lib/undo-copy";
 import { classifyPayment, classifyUndo, type PaymentAnswer } from "@/lib/write-flow";
 
@@ -52,7 +53,7 @@ describe("a payment answered after its sheet is gone", () => {
   it("tells a failure in a toast, and looks again only when it may have saved", () => {
     expect(paymentOutcomeAway(classifyPayment({ kind: "offline" }), ctx)).toMatchObject({ refresh: false });
     const out = paymentOutcomeAway(classifyPayment({ kind: "timeout" }), ctx);
-    expect(out.toast).toContain("It may still have saved");
+    expect(out.toast).toBe(SAVE_UNCONFIRMED);
     expect(out.refresh).toBe(true);
   });
 });

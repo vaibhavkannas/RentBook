@@ -38,7 +38,7 @@ In each opened line, **Details** (or **Add details**, when none are saved) opens
 
 These three are under **More**, and only read your Sheet. Each opens with a summary card.
 
-**Overdue rent** lists who owes what, the most owed first, with each month behind it as a red chip you tap to open that month. Rent is due on the 1st and counts as overdue from the 6th, five days later. Only the current tenant counts. A month is overdue only when no payment is recorded for it, and it then owes the usual rent. A month with any payment recorded is never overdue, even if the amount is not the usual rent, for example an amount you agreed with the tenant. Vacant months, months paid ahead and the advance are never counted. A tenant who has left keeps showing until you record the move-out.
+**Overdue rent** lists who owes what, the most owed first, with each month behind it as a red chip you tap to open that month. Rent is due on the 1st and counts as overdue from the 6th, five days later. Only the current tenant counts. A month is overdue only when no payment is recorded for it, and it then owes the usual rent. A month with any payment recorded is never overdue, even if the amount is not the usual rent. Vacant months, months paid ahead and the advance are never counted. A tenant who has left keeps showing until you record the move-out.
 
 **Year at a glance** shows each portion's twelve months of a year as a grid, with what was received against what was due. A key under the summary says what each mark means (**Paid**, **Unpaid**, **Vacant**, **Not due yet**); a month with a payment recorded is **Paid** whatever the amount. Tap a month to open it.
 

@@ -8,12 +8,17 @@
  * cannot end a change early. A load that was dropped (a later one replaced it) makes a newer one look older, which only keeps a
  * change a little longer; the cap in optimistic.ts ends that.
  */
-export type ClockState = { arrivedSeq: number; now: number };
+export type ClockState = {
+  arrivedSeq: number;
+  /** The clock time new data last arrived, whoever asked for it. */
+  landedAt: number;
+  now: number;
+};
 
 export function createRefreshClock(now: () => number = Date.now) {
   let counter = 0;
   const waiting: number[] = [];
-  let state: ClockState = { arrivedSeq: 0, now: now() };
+  let state: ClockState = { arrivedSeq: 0, landedAt: now(), now: now() };
   const listeners = new Set<() => void>();
   const set = (next: ClockState) => {
     state = next;
@@ -33,9 +38,8 @@ export function createRefreshClock(now: () => number = Date.now) {
     },
     /** New data arrived from the server. */
     arrive() {
-      const seq = waiting.shift();
-      if (seq === undefined) return;
-      set({ arrivedSeq: Math.max(state.arrivedSeq, seq), now: now() });
+      const seq = waiting.shift() ?? 0;
+      set({ arrivedSeq: Math.max(state.arrivedSeq, seq), landedAt: now(), now: now() });
     },
     /** Time passed (the cap): tells the screen to look again. */
     poke() {

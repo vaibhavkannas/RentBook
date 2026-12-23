@@ -14,6 +14,9 @@ import { tenancyChips } from "@/lib/tenancy-chips";
 import { tenantsPagePath } from "@/lib/tenancy-response";
 import { cx } from "@/lib/ui-classes";
 
+/** The id of a row's heading button, which takes focus when a sheet opened from the row has closed and its own button is gone. */
+export const rowButtonId = (portionId: string) => `portion-row-${portionId}`;
+
 /** What a row asks the board to open. */
 export type RowAction =
   | { mode: "log" | "edit" | "new-tenant"; portionId: string }
@@ -27,6 +30,8 @@ type Props = {
   store: OpenRowStore;
   /** The change shown on this card is on its way to the Sheet and is not confirmed yet. */
   saving: boolean;
+  /** The change shown on this card may or may not have saved: the page is being loaded again to find out. */
+  unsure?: boolean;
   /** The month is one whose rent counts as overdue, and this card has no payment (see isOverdueCard). */
   overdue: boolean;
   onAction: (action: RowAction) => void;
@@ -38,7 +43,7 @@ type Props = {
  * the row that opens and the one that closes, and nothing else. The details stay in the page while closed (they are what the
  * height animates), hidden from the keyboard and from screen readers.
  */
-function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAction }: Props) {
+function PortionRow({ card, monthKey, defaultDate, store, saving, unsure = false, overdue, onAction }: Props) {
   const open = useSyncExternalStore(
     store.subscribe,
     () => store.get() === card.portionId,
@@ -48,6 +53,8 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
   const status = rowStatus(card, overdue);
   const pill = rowPill(status);
   const amount = rowAmount(card);
+  // A second change is not started on a card whose change is not certain yet.
+  const locked = saving || unsure;
   const noTenant = status === "vacant";
   const count = card.entry?.count ?? card.next?.count;
   const tenant = card.entry?.tenant ?? card.next?.tenant;
@@ -66,6 +73,7 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
           aria-controls={panelId}
           onClick={() => store.toggle(card.portionId)}
           className="press grid min-h-16 w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3.5 text-left"
+          id={rowButtonId(card.portionId)}
         >
           <StatusDot status={status} />
           <span className="min-w-0">
@@ -81,6 +89,7 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
                 Saving
               </span>
             )}
+            {unsure && <span className="text-xs font-medium text-warn-ink">Not confirmed</span>}
           </span>
         </button>
       </h2>
@@ -142,7 +151,7 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
               {card.status === "pending" && !card.logBlockedReason && (
                 <Button
                   className="flex-1 basis-36"
-                  disabled={saving}
+                  disabled={locked}
                   onClick={() => onAction({ mode: "log", portionId: card.portionId })}
                 >
                   Log payment
@@ -153,7 +162,7 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
                   <Button
                     variant="secondary"
                     className="flex-1 basis-28"
-                    disabled={saving}
+                    disabled={locked}
                     onClick={() => onAction({ mode: "edit", portionId: card.portionId })}
                   >
                     Edit amount
@@ -161,7 +170,7 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
                   {card.undoBlockedReason === null && (
                     <Button
                       variant="dangerText"
-                      disabled={saving}
+                      disabled={locked}
                       onClick={() => onAction({ mode: "undo", portionId: card.portionId, card })}
                     >
                       Undo

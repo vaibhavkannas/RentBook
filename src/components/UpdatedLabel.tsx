@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { isOffline, subscribeToConnection } from "@/lib/safe-refresh";
 import { updatedLabel, type RefreshStore } from "@/lib/refresh-status";
 
 /** How often the age is looked at again. A minute is the finest the words go. */
@@ -13,6 +14,7 @@ const TICK_MS = 30_000;
  */
 export default function UpdatedLabel({ store, renderedAt }: { store: RefreshStore; renderedAt: number }) {
   const phase = useSyncExternalStore(store.subscribe, store.get, () => "idle" as const);
+  const offline = useSyncExternalStore(subscribeToConnection, isOffline, () => false);
   const [now, setNow] = useState(renderedAt);
   useEffect(() => {
     const first = setTimeout(() => setNow(Date.now()), 0);
@@ -27,7 +29,7 @@ export default function UpdatedLabel({ store, renderedAt }: { store: RefreshStor
   return (
     <span className="whitespace-nowrap max-[359px]:whitespace-normal">
       {" · "}
-      <span className="whitespace-nowrap">{updatedLabel(renderedAt, now, phase)}</span>
+      <span className="whitespace-nowrap">{updatedLabel(renderedAt, now, phase, offline)}</span>
     </span>
   );
 }

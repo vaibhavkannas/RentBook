@@ -15,6 +15,7 @@ import { shouldCloseOnBackdrop } from "@/lib/month-nav";
 import { chooseOpener, installPressTracker, lastPressedControl } from "@/lib/opener";
 import { sheetLock } from "@/lib/page-lock";
 import { sheetKeyAction } from "@/lib/sheet-keys";
+import { guardTaps } from "@/lib/tap-guard";
 
 // Remember which control is pressed, from the moment this module is loaded with the page, so a sheet knows its opener
 // even where a tap does not focus a button (iOS Safari). The sheets are imported by the pages that open them.
@@ -35,6 +36,8 @@ type Props = {
   closeOnBackdrop: boolean;
   /** What takes focus when the sheet opens. Without it, an autofocus control inside, else the sheet itself. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /** What takes focus when the sheet closes and what opened it cannot: a save may have taken that button away, or locked it. */
+  returnFocus?: () => HTMLElement | null;
   children: ReactNode;
 };
 
@@ -43,7 +46,7 @@ type Props = {
  * bar, and the behaviour a dialog needs. Escape closes it (while `canClose`); Tab stays inside it; focus goes in when
  * it opens and back to what opened it when it closes; and the page behind it does not scroll.
  */
-export function Sheet({ labelledBy, describedBy, onClose, canClose, closeOnBackdrop, initialFocus, children }: Props) {
+export function Sheet({ labelledBy, describedBy, onClose, canClose, closeOnBackdrop, initialFocus, returnFocus, children }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   // Where the latest press began and ended, so a drag from the panel onto the backdrop is not a tap on it.
   const press = useRef({ downOnBackdrop: false, upOnBackdrop: false });
@@ -71,12 +74,20 @@ export function Sheet({ labelledBy, describedBy, onClose, canClose, closeOnBackd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Give focus back to what opened the sheet, if it is still on the page. Only when the sheet has really gone: React's
+  const fallback = useRef(returnFocus);
+  useEffect(() => {
+    fallback.current = returnFocus;
+  });
+  // Give focus back to what opened the sheet, if it is still on the page and takes it, else to `returnFocus`; and take the second
+  // tap of a double tap, which would land on what was under the sheet. Only when the sheet has really gone: React's
   // development build runs every effect twice, and that first clean-up must not take focus from an autofocus control.
   useEffect(() => {
     const panel = panelRef.current;
     return () => {
-      if (panel && !panel.isConnected && opener?.isConnected) opener.focus();
+      if (!panel || panel.isConnected) return;
+      guardTaps();
+      if (opener?.isConnected) opener.focus();
+      if (!opener || document.activeElement !== opener) fallback.current?.()?.focus();
     };
   }, [opener]);
 

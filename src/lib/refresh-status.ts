@@ -11,8 +11,9 @@ export const MIN_SPIN_MS = 800;
 /** How long the check stays. */
 export const CHECK_MS = 1100;
 
-/** "Updated just now", "Updated 5 min ago", "Updated 3 h ago", or "Updating…" while a refresh is on its way. */
-export function updatedLabel(updatedAt: number, now: number, phase: RefreshPhase): string {
+/** "Updated just now", "Updated 5 min ago", "Updated 3 h ago", or "Updating…" while a refresh is on its way. With no connection the age stays, after "Offline". */
+export function updatedLabel(updatedAt: number, now: number, phase: RefreshPhase, offline = false): string {
+  if (offline) return `Offline, ${updatedLabel(updatedAt, now, "idle").toLowerCase()}`;
   if (phase === "updating") return "Updating…";
   const minutes = Math.floor(Math.max(0, now - updatedAt) / 60_000);
   if (minutes < 1) return "Updated just now";

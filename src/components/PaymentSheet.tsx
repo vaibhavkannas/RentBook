@@ -37,6 +37,7 @@ import { HISTORY_NOT_SAVED, settleHistory } from "@/lib/history-retry";
 import type { Change, Writes } from "@/lib/optimistic";
 import { sendJson } from "@/lib/post-json";
 import { sendFailureMessage } from "@/lib/request-copy";
+import { OFFLINE_REFRESH_MESSAGE, safeRefresh } from "@/lib/safe-refresh";
 import { paymentOutcomeAway } from "@/lib/write-outcome";
 import { applyStep, classifyPayment, type PaymentAnswer, type WriteHooks } from "@/lib/write-flow";
 import { exitToastText, logEntryState, paymentToasts, type LogEntryState, type PaymentToasts } from "@/lib/toast-copy";
@@ -63,8 +64,13 @@ type Props = {
    * and the sheet goes out of sight until the answer; without it the sheet waits for the answer, as it always did.
    */
   writes?: Writes;
-  /** Offers Undo on the toast of a payment that was logged. Opens the screen's own undo sheet, so the undo's guard stays. */
-  onUndo?: (portionId: string) => void;
+  /**
+   * What Undo on the toast of a payment that was logged does: it opens the screen's own undo sheet, so the undo's guard stays. Null
+   * when that screen has gone, and then no Undo is offered.
+   */
+  undoOffer?: (portionId: string) => (() => void) | null;
+  /** What takes focus when the sheet closes and the button that opened it is gone. */
+  returnFocus?: (portionId: string) => HTMLElement | null;
 };
 
 type ApiError = { code: string; message: string; details?: Record<string, unknown> };
@@ -94,7 +100,8 @@ export default function PaymentSheet({
   defaultDate,
   onClose,
   writes,
-  onUndo,
+  undoOffer,
+  returnFocus,
 }: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -136,6 +143,8 @@ export default function PaymentSheet({
   const [conflict, setConflict] = useState<PortionEntry | null>(null);
   /** The amount typed for the first payment of a new cycle that is far from the suggestion, waiting for a yes. */
   const [farAmount, setFarAmount] = useState<number | null>(null);
+  /** The far amount the person said yes to: the same amount is not asked about again. */
+  const [okAmount, setOkAmount] = useState<number | null>(null);
   const [notice, setNotice] = useState<AfterSave | null>(null);
   // What the toast will say once the sheet closes. The payment is saved, but a notice (the log entry or the tenancy
   // details did not save) keeps the sheet open, and the toast waits for the person to be done with it. It has two texts:
@@ -178,7 +187,14 @@ export default function PaymentSheet({
    */
   const finish = () => finishWith(logEntryState(notice?.retryToken != null, retryUnanswered));
 
-  async function submit(overwrite: boolean, confirmedFar = false) {
+  /** Loads the page again, now or when the connection is back. */
+  const look = () =>
+    safeRefresh(() => {
+      writes?.noteRefresh();
+      router.refresh();
+    });
+
+  async function submit(overwrite: boolean, confirmedFar = okAmount) {
     if (!card) return show(fieldProblem("Choose a portion first.", "portion", known));
     // The sheet decides whether tenancy details are sent: only when the person filled in or changed something.
     let tenancy: TenancyFields | undefined;
@@ -203,7 +219,7 @@ export default function PaymentSheet({
     if (!request.ok) return show(fieldProblem(request.message, request.field, known));
     if (detailsProblem) return show(detailsProblem);
     // The first payment of a new cycle is the rent of the whole cycle: a far amount needs a yes first.
-    if (mode === "log" && card.next?.startsNewCycle && !overwrite && !confirmedFar && farFromSuggestion(request.body.amount, card.next.suggestedAmount)) {
+    if (mode === "log" && card.next?.startsNewCycle && !overwrite && confirmedFar !== request.body.amount && farFromSuggestion(request.body.amount, card.next.suggestedAmount)) {
       return setFarAmount(request.body.amount);
     }
     // A second change to a portion whose change is still on its way is not started.
@@ -212,16 +228,17 @@ export default function PaymentSheet({
     const change: Change | null = writes
       ? mode === "new-tenant"
         ? { kind: "new-tenant", portionId, tenant: tenantName.trim(), amount: request.body.amount }
-        : { kind: mode, portionId, amount: request.body.amount }
+        : // A Replace after a duplicate warning is an edit of the payment the warning named, whose tenant and count stay.
+          request.body.expected
+          ? { kind: "edit", portionId, amount: request.body.amount, entry: request.body.expected }
+          : { kind: "log", portionId, amount: request.body.amount }
       : null;
     const hooks: WriteHooks = {
       begin: () => change && writes?.begin(monthKey, change),
       settle: () => writes?.settle(monthKey, portionId),
+      unsure: () => change && writes?.unsure(monthKey, portionId),
       rollback: () => change && writes?.rollback(monthKey, portionId),
-      refresh: () => {
-        writes?.noteRefresh();
-        router.refresh();
-      },
+      refresh: look,
     };
     setBusy(true);
     setProblem(null);
@@ -231,6 +248,8 @@ export default function PaymentSheet({
     }
     const sent = await sendJson<PaymentAnswer>("/api/payments", request.body);
     setBusy(false);
+    // The far amount's question has been answered: what comes next is what the server said, or the form.
+    setFarAmount(null);
 
     const step = classifyPayment(sent);
     // Without a card to put back, the screen is only told what it always was: a saved payment, or a payment someone else changed.
@@ -240,11 +259,15 @@ export default function PaymentSheet({
       return publishAway(paymentOutcomeAway(step, { portion: card.name, monthLabel }), toast, () => {});
     }
     if (step.kind === "failed") {
+      if (change && step.refresh) {
+        // It may have saved: the card stays as it is until the page has loaded again, and a look is offered, not a second try.
+        toast.show(step.message, { label: "Check", onPress: () => look() || toast.show(OFFLINE_REFRESH_MESSAGE) });
+        return onClose();
+      }
       show(plainProblem(step.message));
       if (!change) return;
-      // The card is back as it was. The sheet is still there with what was typed: Try again brings it back. When the request may
-      // have saved, the words say to check first, so what is offered is a look at the Sheet, not a second try.
-      toast.show(step.message, step.refresh ? { label: "Check", onPress: hooks.refresh } : { label: "Try again", onPress: parking.reopen });
+      // The card is back as it was. The sheet is still there with what was typed: Try again brings it back.
+      toast.show(step.message, { label: "Try again", onPress: parking.reopen });
       return parking.offerRetry();
     }
     if (step.kind === "saved") {
@@ -262,7 +285,8 @@ export default function PaymentSheet({
       void settleHistory(body).then((ok) => ok || toast.show(HISTORY_NOT_SAVED));
       const outcome = paymentOutcome(body);
       if (outcome.done) {
-        toast.show(toasts.saved, mode === "log" && onUndo ? { label: "Undo", onPress: () => onUndo(portionId) } : undefined);
+        const undo = mode === "log" ? undoOffer?.(portionId) : null;
+        toast.show(toasts.saved, undo ? { label: "Undo", onPress: undo } : undefined);
         return onClose();
       }
       if (!alive.current) return publishAway(paymentOutcomeAway(step, { portion: card.name, monthLabel }), toast, () => {});
@@ -301,7 +325,7 @@ export default function PaymentSheet({
   if (!parking.visible) return null;
 
   return (
-    <Sheet labelledBy="sheet-title" onClose={finish} canClose={!busy} closeOnBackdrop={false}>
+    <Sheet labelledBy="sheet-title" onClose={finish} canClose={!busy} closeOnBackdrop={false} returnFocus={() => returnFocus?.(portionId) ?? null}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="sheet-title" className="text-lg font-semibold">
@@ -365,7 +389,16 @@ export default function PaymentSheet({
               {problem.message}
             </Notice>
           )}
-          <Button size="lg" className="w-full" onClick={() => submit(false, true)} pending={busy} pendingLabel="Saving…">
+          <Button
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              setOkAmount(farAmount);
+              void submit(false, farAmount);
+            }}
+            pending={busy}
+            pendingLabel="Saving…"
+          >
             Yes, use {formatRupees(farAmount)}
           </Button>
           <Button

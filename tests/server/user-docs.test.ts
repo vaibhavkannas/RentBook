@@ -26,11 +26,11 @@ import {
   SIGNED_OUT_MESSAGE,
   SOMETHING_WENT_WRONG_MESSAGE,
   TIMEOUT_MESSAGE,
-  UNDO_NO_CONFIRMATION,
+  SAVE_UNCONFIRMED,
+  UNDO_UNCONFIRMED,
 } from "@/lib/request-copy";
 import { isSessionCurrent } from "@/lib/server/session-policy";
 import { translateGoogleError } from "@/lib/sheets/google-errors";
-import { UNCONFIRMED_SAVE_MESSAGE, UNCONFIRMED_UNDO_MESSAGE } from "@/lib/sheets/service";
 import { TENANCY_CONFLICT_MESSAGE } from "@/lib/tenancy-response";
 import { UNDO_CONFLICT_MESSAGE } from "@/lib/undo-copy";
 
@@ -132,10 +132,9 @@ describe("TROUBLESHOOTING.md: the messages it quotes", () => {
       ["a request from another page", crossOriginRequest().message],
       ["offline", OFFLINE_MESSAGE],
       ["no answer", TIMEOUT_MESSAGE],
-      ["a payment without confirmation", PAYMENT_NO_CONFIRMATION],
-      ["an undo without confirmation", UNDO_NO_CONFIRMATION],
-      ["a payment Google did not confirm", UNCONFIRMED_SAVE_MESSAGE],
-      ["an undo Google did not confirm", UNCONFIRMED_UNDO_MESSAGE],
+      ["a payment without confirmation", SAVE_UNCONFIRMED],
+      ["an undo without confirmation", UNDO_UNCONFIRMED],
+      ["tenant details without confirmation", PAYMENT_NO_CONFIRMATION],
       ["a portion change without confirmation", PORTION_NO_CONFIRMATION],
       ["Prepare my Sheet without confirmation", PREPARE_NO_CONFIRMATION],
       ["settings without an answer", SETTINGS_NO_CONFIRMATION],

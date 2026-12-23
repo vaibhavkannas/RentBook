@@ -482,8 +482,10 @@ export interface PwResponse {
 }
 
 export interface PwRoute {
-  request(): { url(): string };
-  continue(): Promise<void>;
+  request(): { url(): string; method(): string };
+  continue(options?: { url?: string }): Promise<void>;
+  /** Sends the request from the runner, not from the page: the server gets it whatever becomes of the page's connection. */
+  fetch(): Promise<unknown>;
   abort(): Promise<void>;
 }
 
@@ -510,6 +512,7 @@ export interface PwPage {
   waitForLoadState(state?: "load" | "domcontentloaded" | "networkidle", options?: { timeout?: number }): Promise<void>;
   screenshot(options: { path: string; fullPage?: boolean }): Promise<unknown>;
   setViewportSize(size: { width: number; height: number }): Promise<void>;
+  mouse: { click(x: number, y: number): Promise<void> };
   on(event: "console", handler: (message: PwConsoleMessage) => void): void;
   on(event: "pageerror", handler: (error: Error) => void): void;
   close(): Promise<void>;
@@ -519,6 +522,7 @@ export interface PwContext {
   newPage(): Promise<PwPage>;
   addCookies(cookies: Array<{ name: string; value: string; url?: string; domain?: string; path?: string; httpOnly?: boolean; sameSite?: "Lax" | "Strict" | "None" }>): Promise<void>;
   addInitScript(script: string): Promise<void>;
+  setOffline(offline: boolean): Promise<void>;
   setDefaultTimeout(milliseconds: number): void;
   setDefaultNavigationTimeout(milliseconds: number): void;
   exposeFunction(name: string, callback: (...args: string[]) => void): Promise<void>;

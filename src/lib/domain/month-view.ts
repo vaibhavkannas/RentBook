@@ -10,7 +10,7 @@ import type {
   ScheduleRow,
   YearMonth,
 } from "./types";
-import { latestEntryRow, occupancyFor } from "./vacancy";
+import { latestEntryRow, occupancyFor, occupancyWithoutEntry } from "./vacancy";
 import { compareYm } from "./year-month";
 
 /** The entry saved for this month, if any. If a month appears twice, the lower row wins. */
@@ -168,11 +168,21 @@ export function nextPayment(
  * measured against the suggested amount, which is the true rent of its cycle (the cycle's first payment), so an amount agreed for
  * one month still shows as more or less than rent, and moves nothing after it.
  */
-function rentReference(entry: PortionEntry | null, next: NextPayment | null): number | null {
+export function rentReference(entry: PortionEntry | null, next: NextPayment | null): number | null {
   if (!next) return null;
   if (entry && !sameTenantName(entry.tenant, next.tenant)) return null;
   if (entry && next.startsNewCycle) return entry.amount;
   return next.suggestedAmount;
+}
+
+/** The month's figures: they follow from its cards alone. */
+export function monthTotals(cards: PortionCard[]): Pick<MonthView, "received" | "due" | "difference" | "paidCount"> {
+  return {
+    received: sumAmounts(cards.map((card) => card.entry?.amount)),
+    due: sumAmounts(cards.map((card) => card.rentReference ?? card.entry?.amount)),
+    difference: sumAmounts(cards.map((card) => card.rentDifference)),
+    paidCount: cards.filter((card) => card.status === "paid").length,
+  };
 }
 
 export function deriveMonthView(
@@ -190,9 +200,16 @@ export function deriveMonthView(
   );
   const cards: PortionCard[] = shown.map((portion) => {
     const entry = findEntryForMonth(rows, portion.id, month);
+    const found = findPriorWithAnchor(rows, portion, month);
+    const next = found ? nextPayment(found.entry, portion, found.anchor.amount) : null;
+    const later = hasLaterEntry(rows, portion.id, month);
     // A portion whose last tenant has moved out has nothing due: no rent suggested, nothing to log or undo.
-    const occupancy = entry ? null : occupancyFor(rows, tenancies, portion.id, month);
-    if (occupancy?.state === "vacant") {
+    // On a paid card this is what it would be if its payment were undone; that can be vacant only if a tenant has moved out.
+    const occupancy =
+      !entry || tenancies.some((t) => t.portionId === portion.id && t.moveOut !== "")
+        ? occupancyWithoutEntry(rows, tenancies, portion.id, month)
+        : null;
+    if (!entry && occupancy?.state === "vacant") {
       return {
         portionId: portion.id,
         name: portion.name,
@@ -205,10 +222,10 @@ export function deriveMonthView(
         undoBlockedReason: null,
         tenancy: null,
         vacancy: { since: occupancy.since, previousTenant: occupancy.previousTenant },
+        ...(next ? { nextIfRelet: next } : {}),
+        ...(later ? { laterEntry: true } : {}),
       };
     }
-    const found = findPriorWithAnchor(rows, portion, month);
-    const next = found ? nextPayment(found.entry, portion, found.anchor.amount) : null;
     const reference = rentReference(entry, next);
     // Details are shown only for the tenant the card shows, so they never outlive a change of tenant.
     const name = entry?.tenant ?? next?.tenant;
@@ -222,8 +239,7 @@ export function deriveMonthView(
       next,
       rentReference: reference,
       rentDifference: entry && reference !== null ? entry.amount - reference : null,
-      undoBlockedReason:
-        entry && hasLaterEntry(rows, portion.id, month) ? LATER_ENTRY_REASON : null,
+      undoBlockedReason: entry && later ? LATER_ENTRY_REASON : null,
       tenancy:
         current && name !== undefined && sameTenantName(current.tenant, name)
           ? summarize(current)
@@ -234,6 +250,10 @@ export function deriveMonthView(
         : {}),
       // Only on the card of a switched-off portion (which is let in this month, so it is never vacant above).
       ...(portion.inactive ? { inactive: true } : {}),
+      ...(!entry && later ? { laterEntry: true } : {}),
+      ...(entry && occupancy?.state === "vacant"
+        ? { vacancyIfUndone: { since: occupancy.since, previousTenant: occupancy.previousTenant } }
+        : {}),
     };
   });
 
@@ -242,13 +262,5 @@ export function deriveMonthView(
     (item) => compareYm(item.month, month) === 0 && cards.some((card) => card.portionId === item.portionId && card.entry === null),
   );
 
-  return {
-    month,
-    cards,
-    received: sumAmounts(cards.map((card) => card.entry?.amount)),
-    due: sumAmounts(cards.map((card) => card.rentReference ?? card.entry?.amount)),
-    difference: sumAmounts(cards.map((card) => card.rentDifference)),
-    paidCount: cards.filter((card) => card.status === "paid").length,
-    ...(toFix.length > 0 ? { cellsToFix: toFix } : {}),
-  };
+  return { month, cards, ...monthTotals(cards), ...(toFix.length > 0 ? { cellsToFix: toFix } : {}) };
 }

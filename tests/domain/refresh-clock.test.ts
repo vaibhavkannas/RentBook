@@ -18,6 +18,7 @@ function screen() {
   return {
     clock,
     live,
+    overlay: () => overlay,
     begin: (id: string) => (overlay = beginWrite(overlay, "2026-10", log(id))),
     confirm: (id: string) => (overlay = settleWrite(overlay, "2026-10", id, clock.confirmWrite(), Date.now())),
     fail: (id: string) => (overlay = rollbackWrite(overlay, "2026-10", id)),
@@ -82,6 +83,25 @@ describe("a load nobody here asked for", () => {
     s.confirm("p1");
     s.clock.arrive(); // the back refresh: nothing was waiting
     expect(Object.keys(s.live())).toHaveLength(1);
+  });
+});
+
+describe("a change that is answered while there is no connection", () => {
+  it("stays however long nothing loads, and goes with the data that was asked for after it", () => {
+    const s = screen();
+    const live = () => {
+      const { arrivedSeq, now, landedAt } = s.clock.getState();
+      return Object.keys(liveOverlay(s.overlay(), arrivedSeq, now, landedAt));
+    };
+    s.begin("p1");
+    vi.advanceTimersByTime(1000);
+    s.confirm("p1");
+    vi.advanceTimersByTime(10 * SETTLED_CAP_MS);
+    s.clock.poke();
+    expect(live()).toHaveLength(1);
+    // Data nobody here asked for cannot be numbered, but by now it is newer than the change.
+    s.clock.arrive();
+    expect(live()).toEqual([]);
   });
 });
 

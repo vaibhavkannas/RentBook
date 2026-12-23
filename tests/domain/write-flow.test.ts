@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { sendJson } from "@/lib/post-json";
 import {
   OFFLINE_MESSAGE,
-  PAYMENT_NO_CONFIRMATION,
-  SOMETHING_WENT_WRONG_MESSAGE,
-  TIMEOUT_MESSAGE,
-  UNDO_NO_CONFIRMATION,
+  SAVE_UNCONFIRMED,
+  UNDO_UNCONFIRMED,
 } from "@/lib/request-copy";
 import { applyStep, classifyPayment, classifyUndo, type PaymentAnswer, type UndoAnswer, type WriteHooks } from "@/lib/write-flow";
 
@@ -19,6 +17,7 @@ function hooks() {
   const h: WriteHooks = {
     begin: () => calls.push("begin"),
     settle: () => calls.push("settle"),
+    unsure: () => calls.push("unsure"),
     rollback: () => calls.push("rollback"),
     refresh: () => calls.push("refresh"),
   };
@@ -51,19 +50,26 @@ describe("a payment's answer", () => {
     expect(classifyPayment(answer<PaymentAnswer>({ ok: false, error: { code: "internal", details: { field: "amount" } } })).kind).toBe("refused");
   });
 
-  it("has failed for any other error, in the server's own plain words, or ours when it has none", () => {
+  it("has failed for any other error, in the server's own plain words", () => {
     expect(classifyPayment(answer<PaymentAnswer>({ ok: false, error: { code: "unavailable", message: "Google isn't responding." } }))).toEqual({
       kind: "failed",
       message: "Google isn't responding.",
       refresh: false,
     });
-    expect(classifyPayment(answer<PaymentAnswer>({ ok: false, error: { code: "internal" } }))).toMatchObject({ message: SOMETHING_WENT_WRONG_MESSAGE });
+  });
+
+  it("may have saved when the answer says so, or when nobody expected the error and it says nothing of how far it got", () => {
+    const maybe = { kind: "failed", message: SAVE_UNCONFIRMED, refresh: true };
+    for (const error of [{ code: "unconfirmed", message: "x" }, { code: "unavailable", message: "x", unconfirmed: true }, { code: "unavailable", message: "x", details: { unconfirmed: true } }, { code: "internal" }, undefined]) {
+      expect(classifyPayment(answer<PaymentAnswer>({ ok: false, error })), JSON.stringify(error)).toEqual(maybe);
+      expect(classifyUndo(answer<UndoAnswer>({ ok: false, error })), JSON.stringify(error)).toEqual({ ...maybe, message: UNDO_UNCONFIRMED });
+    }
   });
 
   it("has failed for a request that got no answer; only offline did not send anything, so only the others look at the Sheet again", () => {
     expect(classifyPayment({ kind: "offline" })).toEqual({ kind: "failed", message: OFFLINE_MESSAGE, refresh: false });
-    expect(classifyPayment({ kind: "timeout" })).toEqual({ kind: "failed", message: TIMEOUT_MESSAGE, refresh: true });
-    expect(classifyPayment({ kind: "no-answer" })).toEqual({ kind: "failed", message: PAYMENT_NO_CONFIRMATION, refresh: true });
+    expect(classifyPayment({ kind: "timeout" })).toEqual({ kind: "failed", message: SAVE_UNCONFIRMED, refresh: true });
+    expect(classifyPayment({ kind: "no-answer" })).toEqual({ kind: "failed", message: SAVE_UNCONFIRMED, refresh: true });
   });
 });
 
@@ -76,7 +82,7 @@ describe("an undo's answer", () => {
       message: "Google isn't responding.",
       refresh: false,
     });
-    expect(classifyUndo({ kind: "no-answer" })).toEqual({ kind: "failed", message: UNDO_NO_CONFIRMATION, refresh: true });
+    expect(classifyUndo({ kind: "no-answer" })).toEqual({ kind: "failed", message: UNDO_UNCONFIRMED, refresh: true });
   });
 
   it("keeps the log entry's retry token in a saved answer", () => {
@@ -112,13 +118,13 @@ describe("what each ending does to the screen", () => {
     expect(calls).toEqual(["rollback"]);
   });
 
-  it("puts the card back on a failure, and looks at the Sheet again only when the request may have saved", () => {
+  it("puts the card back on a failure, and leaves it as it is and looks at the Sheet again when the request may have saved", () => {
     const sure = hooks();
     applyStep({ kind: "failed", refresh: false }, sure.h);
     expect(sure.calls).toEqual(["rollback"]);
     const unsure = hooks();
     applyStep({ kind: "failed", refresh: true }, unsure.h);
-    expect(unsure.calls).toEqual(["rollback", "refresh"]);
+    expect(unsure.calls).toEqual(["unsure", "refresh"]);
   });
 });
 
