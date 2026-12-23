@@ -246,6 +246,16 @@ async function expand(page: PwPage, portion: string): Promise<void> {
   const line = card(page, portion).locator("h2 button");
   if ((await line.first().getAttribute("aria-expanded")) !== "true") await tap(line, `the ${portion} row`);
   await until(`the ${portion} row to open`, async () => (await line.first().getAttribute("aria-expanded")) === "true");
+  // The row opens with a movement: a tap in the middle of it can go down on a button and come up beside it, which is no tap.
+  const height = async () => (await card(page, portion).first().boundingBox())?.height;
+  let before = await height();
+  await until(`the ${portion} row to stop moving`, async () => {
+    await sleep(50);
+    const now = await height();
+    const still = now === before;
+    before = now;
+    return still;
+  });
 }
 
 /** The month screen's title, whichever month it shows. */
