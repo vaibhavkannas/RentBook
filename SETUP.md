@@ -95,7 +95,7 @@ Before the first save, open More and then Portion settings in the app and set ea
 
 ## Check your setup in the app
 
-Once the app opens and you can sign in, the owner can check the connection from the app itself: open More, then **Set up**. Set up and Diagnostics are the owner's. Anyone else who opens them is told they are for the owner and sees nothing more.
+Once the app opens and you can sign in, the owner can check the connection from the app itself: open More, then **Set up**. Set up, Diagnostics and Portion settings are the owner's. Anyone else who opens them is told they are for the owner and sees nothing more.
 
 Set up only reads. It shows six steps, each with a pill (OK, Check, Fix, To do or Waiting), and under each what was found and, for Check and Fix, what to do:
 
@@ -213,7 +213,7 @@ RentBook keeps each portion's tenancy details (phone, move-in date, agreement en
 
 ### How to use it
 
-1. On the month screen, each portion card that has a tenant has a small link under the tenant's name: **Details** when the tenant already has details, **Add details** when not. Tap it to open that portion's details page. On the card of a switched-off portion, which takes no new details, the link reads **Tenant page** (that is where a move-out is recorded).
+1. On the month screen, tap a portion's line to open it. When it has a tenant, one of the buttons inside is **Details** when the tenant already has details, **Add details** when not. Tap it to open that portion's details page. On the card of a switched-off portion, which takes no new details, the button reads **Tenant page** (that is where a move-out is recorded).
 2. **Add details:** on the details page, under Current tenancy, fill in the move-in date and whatever else you know, then tap Save details. Only the move-in date is needed. It starts as today, so change it if the tenant moved in earlier.
 3. **Edit:** tap Edit under the details, change what you want, then tap Save details. Only what you changed is written to the Sheet.
 4. **Move out:** tap Move out, choose the move-out date, say what happened to the advance (Refunded, Adjusted or Held), type the refund and deductions if there are any, then tap Record move-out. The tenant moves to Past tenants on the same page, and the portion shows as Vacant from the month the date leaves vacant. A tenant with no details on file can be moved out too, without adding details first. See "Moving out and vacant portions" below for what a move-out writes and does.
@@ -245,8 +245,8 @@ When a tenant leaves, record it on the portion's tenant page, under Move out. A 
 
 **What you see.**
 
-- A vacant portion's card shows a Vacant pill, "Vacant since" the move-out day and who moved out, a Past tenants link and an Add tenant button, which opens New tenant for that portion. It has no rent to log and adds nothing to what is due for the month.
-- The month summary counts only the portions that are let: "3 of 4 portions · 1 vacant".
+- A vacant portion's line shows a Vacant pill, "Vacant since" the move-out day and who moved out. Tap it to open it: inside are an Add tenant button, which opens New tenant for that portion, and a Past tenants button. It has no rent to log and adds nothing to what is due for the month.
+- The month summary counts only the portions that are let: "3 of 4 portions paid · 1 vacant".
 - A plain Log payment for a vacant month is refused with a message that says to add the new tenant with New tenant. New tenant starts the new tenant at payment 1 and can add their details at the same time.
 - A move-out dated after today has not happened yet: the tenant's page says when they will move out, and the rent stays due until the month it leaves vacant.
 
@@ -297,7 +297,7 @@ A Schedule that starts in the middle of a cycle, or a change of tenant, starts t
 
 ## Overdue rent, the year view and alerts
 
-Three screens show the Sheet across months. They read the same data as the month screen and only read: they never write to your Sheet. Open them from More, under Rent, or from the **Needs attention** card at the top of the month screen, which shows for this month only, when something needs a look.
+Three screens show the Sheet across months. They read the same data as the month screen and only read: they never write to your Sheet. Open them from More, under Rent, or from the **Needs attention** row under the summary of the month screen, which shows for this month only, when something needs a look (tap it to open its items when there are several). The summary card has buttons to Year at a glance and Overdue rent too.
 
 - **Overdue rent** lists who owes rent, the most owed first, with the months behind each amount. Tap a month to open it.
 - **Year at a glance** shows each portion's twelve months of a year as a grid (paid, unpaid, not due yet, vacant), with what was received and what was due. Tap a month to open it.
