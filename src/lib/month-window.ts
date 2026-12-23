@@ -1,5 +1,5 @@
 import { deriveMonthView } from "@/lib/domain/month-view";
-import type { MonthView, PortionConfig, ScheduleRow, YearMonth } from "@/lib/domain/types";
+import type { CellToFix, MonthView, PortionConfig, ScheduleRow, YearMonth } from "@/lib/domain/types";
 import type { Tenancy } from "@/lib/domain/tenancy";
 import { addMonths, compareYm, parseYmKey, ymKey } from "@/lib/domain/year-month";
 
@@ -27,7 +27,7 @@ export function canSwitchHere(views: Readonly<Record<string, unknown>>, key: str
 }
 
 /** The part of a snapshot a month view is derived from. */
-type ViewSource = { rows: ScheduleRow[]; portions: PortionConfig[]; tenancies: Tenancy[] };
+type ViewSource = { rows: ScheduleRow[]; portions: PortionConfig[]; tenancies: Tenancy[]; cellsToFix?: CellToFix[] };
 
 /**
  * The view of every month in `keys`, from one snapshot. `handed` is a view the page already has for one of them (the
@@ -39,7 +39,7 @@ export function windowViews(source: ViewSource, keys: readonly string[], handed?
     views[key] =
       handed && ymKey(handed.month) === key
         ? handed
-        : deriveMonthView(source.rows, source.portions, parseYmKey(key)!, source.tenancies);
+        : deriveMonthView(source.rows, source.portions, parseYmKey(key)!, source.tenancies, source.cellsToFix);
   }
   return views;
 }

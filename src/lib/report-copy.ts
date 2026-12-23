@@ -2,9 +2,10 @@ import { withMonth } from "@/lib/app-nav";
 import { AGREEMENT_NOTICE_DAYS, HIKE_NOTICE_MONTHS, type AgreementAlert, type HikeAlert } from "@/lib/domain/alerts";
 import { overdueTotals, type OverdueItem, type OverdueMonth } from "@/lib/domain/overdue";
 import { OVERDUE_GRACE_DAYS, RENT_DUE_DAY } from "@/lib/domain/rent-due";
-import type { YearMonth } from "@/lib/domain/types";
+import type { CellToFix, YearMonth } from "@/lib/domain/types";
+import { ymKey } from "@/lib/domain/year-month";
 import type { YearCell, YearCellState } from "@/lib/domain/year-view";
-import { formatDay, formatMonthTitle, formatRupees } from "@/lib/format";
+import { formatDay, formatMonthTitle, formatRupees, namedList } from "@/lib/format";
 import type { PillTone } from "@/lib/ui-classes";
 
 /**
@@ -65,6 +66,19 @@ export function nothingOverdueText(upTo: YearMonth): string {
 /** Above the Overdue list when the Tenants tab cannot be read: without it a tenant who moved out is not known to have left. */
 export const TENANTS_PROBLEM_NOTICE = (problem: string) =>
   `The Tenants tab can't be read, so tenants who moved out may show here. ${problem}`;
+
+/**
+ * Above the cards of a screen that shows a month as unpaid because its count or amount in the Schedule is not a number. The cells
+ * are named and what they hold is not guessed at: "5.450" could be five rupees or five thousand.
+ */
+export function cellsToFixNotice(cells: readonly CellToFix[]): string {
+  const [first] = cells;
+  const month = formatMonthTitle(first.month);
+  const where = namedList(cells.map((item) => item.cell));
+  if (cells.length === 1) return `Cell ${where} in your Schedule is not a plain number, so ${month} shows as unpaid. Fix it in the Sheet.`;
+  const sameMonth = cells.every((item) => ymKey(item.month) === ymKey(first.month));
+  return `Cells ${where} in your Schedule are not plain numbers, so ${sameMonth ? `${month} shows` : "those months show"} as unpaid. Fix them in the Sheet.`;
+}
 
 /** How many months a portion's card lists on the Overdue screen; older ones are only counted. */
 export const OVERDUE_MONTHS_SHOWN = 12;

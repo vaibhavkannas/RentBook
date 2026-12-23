@@ -72,12 +72,55 @@ export const rowFromPortion = (p: PortionConfig): SettingsRowInput => ({
 /** The portions that are on: the form edits those only. A switched-off portion has its own place on the screen. */
 export const onPortions = (portions: readonly PortionConfig[]): PortionConfig[] => portions.filter((portion) => !portion.inactive);
 
+/** Whether the row still says what `portion` does: nothing was typed in it, or it was typed back. */
+const isUntouched = (row: SettingsRowInput, portion: PortionConfig): boolean => {
+  const stored = rowFromPortion(portion);
+  return row.name === stored.name && row.never === stored.never && (row.never || row.cycle === stored.cycle) && row.hike === stored.hike;
+};
+
 /**
- * The form's rows after the portions changed (one was added, switched off or on, or the order was saved): a row for each portion
- * that is on, in the order of `portions`. A portion that already has a row keeps it, with whatever was typed in it and not yet
- * saved; a portion that has none gets one from what the Sheet holds; a portion that is off or gone loses its row.
+ * The form's rows after the portions changed (one was added, switched off or on, the order was saved, or the page was brought up to
+ * date): a row for each portion that is on, in the order of `portions`. A portion that has something typed in its row and not yet
+ * saved keeps it; one whose row still says what the form had for it (`seen`), or that has no row, gets a row from what the Sheet
+ * holds; a portion that is off or gone loses its row.
  */
-export function reconcileRows(current: readonly SettingsRowInput[], portions: readonly PortionConfig[]): SettingsRowInput[] {
-  const typed = new Map(current.map((row) => [row.id, row]));
-  return onPortions(portions).map((portion) => typed.get(portion.id) ?? rowFromPortion(portion));
+export function reconcileRows(
+  current: readonly SettingsRowInput[],
+  portions: readonly PortionConfig[],
+  seen: readonly PortionConfig[] = [],
+): SettingsRowInput[] {
+  return onPortions(portions).map((portion) => {
+    const row = current.find((item) => item.id === portion.id);
+    const before = seen.find((item) => item.id === portion.id);
+    return row === undefined || (before !== undefined && isUntouched(row, before)) ? rowFromPortion(portion) : row;
+  });
+}
+
+/**
+ * What the rows of `reconcileRows` started from, for the same change: the new portion, but the old one for a row that keeps what
+ * was typed. The form sends it with the row, so that a portion changed elsewhere since the typing began is refused by the server and
+ * not overwritten by the fields the person never touched.
+ */
+export function reconcileSeen(
+  current: readonly SettingsRowInput[],
+  portions: readonly PortionConfig[],
+  seen: readonly PortionConfig[],
+): PortionConfig[] {
+  return onPortions(portions).map((portion) => {
+    const row = current.find((item) => item.id === portion.id);
+    const before = seen.find((item) => item.id === portion.id);
+    return row === undefined || before === undefined || isUntouched(row, before) ? portion : before;
+  });
+}
+
+/** The body of the save: what each row says, with what it started from (`expected`), as the server compares it with the Sheet. */
+export function settingsBodyFrom(rows: readonly SettingsPayload[], seen: readonly PortionConfig[]) {
+  return {
+    portions: rows.map((row) => {
+      const before = seen.find((portion) => portion.id === row.id);
+      return before === undefined
+        ? row
+        : { ...row, expected: { name: before.name, cycleLength: before.cycleLength, hikePercent: before.hikePercent } };
+    }),
+  };
 }

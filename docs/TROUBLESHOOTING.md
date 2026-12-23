@@ -103,6 +103,14 @@ The Schedule has its header and no month under it. Type the first month's row yo
 
 Fix that cell. Months have to be in order, one row each, with an empty row under the last.
 
+> "{month} is on more than one row of the Schedule tab (rows {numbers}), so nothing was changed. Keep one row for {month} in your Sheet, then try again."
+
+The same month was typed on two rows, so RentBook cannot tell which one you mean and saves nothing for it. Other months still work. Move anything you need onto one row, then delete the other. **Set up** names the rows too.
+
+> "Cell {cell} in your Schedule is not a plain number, so {month} shows as unpaid. Fix it in the Sheet."
+
+An amount or a count is text, such as 5,450 typed into a cell that holds text, or a formula that broke. RentBook does not guess what it means, so the month counts as unpaid until you type a plain number, such as 5450. If Google Sheets keeps it as text, set the cell to Format > Number > Automatic first. Logging over such a cell is refused, and **Set up** names it.
+
 > "The Tenants tab must have "{header}" in column {letter} (found {what is there}). Columns A to O must keep the 15 Tenants headers in their original order; extra columns may go to the right."
 
 Someone changed a header of the Tenants tab. Put it back. Logging rent and the other pages still work; only tenant details wait.
@@ -154,6 +162,14 @@ The save did not come from the app's own page, or could not be read. Reload as i
 > "This changed just now. The page was updated. Please check and save again."
 
 Two people changed the same thing. The screen already shows the newer version; check it and make your change again if it is still needed.
+
+> "The settings of {portion} were changed since this page was opened, so nothing was saved. Tap another tab at the bottom of the screen and come back, then try again."
+
+Portion settings were changed on another phone, or in the Sheet, while this page was open. Come back to it, look at the new values, and make your change again.
+
+> "There is already a portion called "{portion}". Choose a different name."
+
+Two portions cannot have the same name, or you could not tell them apart when you log rent. Capitals and spaces do not make a name different. If two in your Sheet already do, **Set up** names their rows.
 
 ### The Payments Log
 

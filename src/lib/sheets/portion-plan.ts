@@ -2,6 +2,7 @@ import { getBrand } from "@/lib/brand";
 import { MAX_NAME_LENGTH, textProblem } from "@/lib/domain/input-rules";
 import type { PortionConfig } from "@/lib/domain/types";
 import { conflict, sheetStructure, unknownPortion, validation } from "@/lib/errors";
+import { nameTakenMessage, samePortionName } from "@/lib/portion-names";
 import { RELOAD_HINT } from "@/lib/recovery-hint";
 import { colIndex, colLetter } from "./a1";
 import { isBlankCell } from "./cells";
@@ -12,8 +13,10 @@ import {
   ACTIVE_COLUMN,
   ACTIVE_HEADER,
   hasActiveColumn,
+  HIKE_COLUMN,
   isActiveFlag,
   isOffFlag,
+  NAME_TAKEN_LOG,
   requireCycleLength,
   requireHikePercent,
   SETTINGS_TAB,
@@ -279,15 +282,15 @@ export function planAddPortion(input: PlanInput, request: NewPortion): AddPlan {
   const { name, cycleLength, hikePercent } = checkNewPortion(request);
   const rows = portionRows(input);
   if (rows.length >= MAX_PORTIONS) throw validation(`You can have at most ${MAX_PORTIONS} portions.`);
-  const twin = rows.find((row) => headerKey(row.portion.name) === headerKey(name));
+  const twin = rows.find((row) => samePortionName(row.portion.name, name));
   if (twin !== undefined) {
     // A switched-off portion is not the one the owner just added: it stays off, and "added" would be false.
     if (twin.portion.inactive) {
-      throw validation(`There is already a portion called "${twin.portion.name}" (switched off). Switch it on, or choose a different name.`, "name");
+      throw validation(`There is already a portion called "${twin.portion.name}" (switched off). Switch it on, or choose a different name.`, "name", NAME_TAKEN_LOG);
     }
     const there = alreadyAdded(input, rows, twin, { name, cycleLength, hikePercent });
     if (there !== null) return there;
-    throw validation(`There is already a portion called "${twin.portion.name}". Choose a different name.`, "name");
+    throw validation(nameTakenMessage(twin.portion), "name", NAME_TAKEN_LOG);
   }
 
   const header = headerRowOf(input.schedule);
@@ -384,7 +387,8 @@ export function planSetActive(input: PlanInput, id: string, active: boolean): Ce
  * The cells to write to put the portions in the order of `ids`. The Settings rows that hold portions stay where they are; each
  * of them gets the cells (A to G, and H when the tab has an Active column) of the portion that is to be there, as they were read.
  * Only a row whose portion changes is written, so an order that has not changed writes nothing. The Schedule's columns do not
- * move. `ids` must be exactly the portions there are, once each. A formula in a row that would move is refused: it would be
+ * move. A cell's format does not move with what is in it, so a hike is written for the cell it goes to: as a fraction where the cell
+ * is seen to hold one (5% is 0.05), else as the plain percentage. `ids` must be exactly the portions there are, once each. A formula in a row that would move is refused: it would be
  * copied as a value, or point at the wrong row.
  */
 export function planReorder(input: PlanInput, ids: readonly string[]): CellWrite[] {
@@ -396,7 +400,19 @@ export function planReorder(input: PlanInput, ids: readonly string[]): CellWrite
   const width = hasActiveColumn(input.settings) ? ACTIVE_COLUMN + 1 : ACTIVE_COLUMN;
   const last = colLetter(width - 1);
   const cellsOf = (sheetRow: number) => Array.from({ length: width }, (_, col) => input.settings[sheetRow - 1]?.[col]);
-  const valuesOf = (sheetRow: number) => cellsOf(sheetRow).map((cell) => cell ?? "");
+  /** Whether the hike cell of a portion row holds a fraction shown as a percent: what it was parsed to is not what is in it. */
+  const isPercent = ({ sheetRow, portion }: PortionRow) => {
+    const raw = input.settings[sheetRow - 1]?.[HIKE_COLUMN];
+    return typeof raw === "number" && raw !== portion.hikePercent;
+  };
+  const valuesFor = (sheetRow: number, from: number) => {
+    const values = cellsOf(from).map((cell) => cell ?? "");
+    const [target, source] = [sheetRow, from].map((at) => rows.find((row) => row.sheetRow === at)!);
+    if (typeof values[HIKE_COLUMN] === "number" && isPercent(target) !== isPercent(source)) {
+      values[HIKE_COLUMN] = isPercent(target) ? source.portion.hikePercent / 100 : source.portion.hikePercent;
+    }
+    return values;
+  };
   // The rows whose portion changes: each gives its cells to another of them and takes another's, so each is looked at once.
   const moved = rows.flatMap(({ sheetRow }, slot) =>
     ids[slot] === current[slot] ? [] : [{ sheetRow, from: rows.find((row) => row.portion.id === ids[slot])!.sheetRow }],
@@ -424,14 +440,14 @@ export function planReorder(input: PlanInput, ids: readonly string[]): CellWrite
       {
         tab: SETTINGS_TAB,
         a1: `A${first}:${last}${lastRow}`,
-        values: block.map((row) => valuesOf(source(row.sheetRow))),
+        values: block.map((row) => valuesFor(row.sheetRow, source(row.sheetRow))),
       },
     ];
   }
   return moved.map(({ sheetRow, from }) => ({
     tab: SETTINGS_TAB,
     a1: `A${sheetRow}:${last}${sheetRow}`,
-    values: [valuesOf(from)],
+    values: [valuesFor(sheetRow, from)],
   }));
 }
 

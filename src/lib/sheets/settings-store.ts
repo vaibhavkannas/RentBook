@@ -1,10 +1,12 @@
 import { getBrand } from "@/lib/brand";
 import { cleanText, MAX_NAME_LENGTH } from "@/lib/domain/input-rules";
 import type { PortionConfig } from "@/lib/domain/types";
-import { sheetStructure, tabMissing, unknownPortion, validation } from "@/lib/errors";
+import { conflict, sheetStructure, tabMissing, unknownPortion, validation } from "@/lib/errors";
+import { nameTakenMessage, takenPortionName } from "@/lib/portion-names";
+import { RELOAD_HINT } from "@/lib/recovery-hint";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { colLetter } from "./a1";
-import { isBlankCell } from "./cells";
+import { isBlankCell, lengthOf } from "./cells";
 import { namesTabs, type CellWrite, type SheetsGateway } from "./gateway";
 import { headerKey } from "./headers";
 import { findHeaderRowIndex, shorten } from "./schedule";
@@ -75,11 +77,67 @@ export function activeCellsToFix(values: unknown[][]): number[] {
   if (!hasActiveColumn(values)) return [];
   const rows: number[] = [];
   values.slice(1).forEach((row, offset) => {
-    if ([row[2], row[3], row[4]].some(isBlankCell) || isBlankCell(row[0])) return;
+    if (!isPortionRow(row)) return;
     const cell = row[ACTIVE_COLUMN];
     if (cell !== undefined && cell !== null && cell !== "" && !isActiveFlag(cell)) rows.push(offset + 2);
   });
   return rows;
+}
+
+/** The name a Settings row gives its portion, as typed: the portion's id when the Name cell is blank (Google sends "" for one inside a row). */
+const nameIn = (row: readonly unknown[], id: string) => (isBlankCell(row[1]) ? id : String(row[1]));
+
+/** The 1-based Settings rows of the portions that have a name another portion has too (capitals and spaces do not matter). */
+export function sameNameRows(values: unknown[][]): number[] {
+  const names = values.flatMap((row, at) => (at > 0 && isPortionRow(row) ? [{ row: at + 1, key: headerKey(nameIn(row, String(row[0]))) }] : []));
+  return names.filter(({ row, key }) => names.some((other) => other.row !== row && other.key === key)).map(({ row }) => row);
+}
+
+/** The 0-based column of the hike (G), and the cells it can be in. */
+export const HIKE_COLUMN = SETTINGS_HEADERS.indexOf("Hike %");
+const HIKE_RANGE = "G1:G50";
+
+/** A row of the Settings tab that is a portion: its id and its three header cells are filled in. */
+const isPortionRow = (row: readonly unknown[]) => ![row[0], row[2], row[3], row[4]].some(isBlankCell);
+
+/**
+ * The 1-based Settings rows of the portions whose hike is above 0 and not above 1. Google gives a hike typed as 5% as 0.05, and the
+ * number alone cannot say whether 0.5 is half a percent or fifty: see `withPercentHikes`.
+ */
+export function ambiguousHikeRows(values: unknown[][]): number[] {
+  return values.flatMap((row, at) => {
+    const hike = row[HIKE_COLUMN];
+    return at > 0 && isPortionRow(row) && typeof hike === "number" && hike > 0 && hike <= 1 ? [at + 1] : [];
+  });
+}
+
+/** A fraction as a percentage: 0.07 is 7, not the 7.000000000000001 the multiplication gives. */
+const asPercent = (fraction: number) => Math.round(fraction * 100 * 1e8) / 1e8;
+
+/**
+ * The Settings values with each hike as a percentage. A number above 1 is one already. For a smaller one the cell is asked for as it
+ * is shown: with a % sign it is a fraction (0.05 shown as 5% is 5), without one it is taken as typed (0.5 is half a percent). A
+ * Sheet with no such hike costs no request. A read that fails fails the whole read: guessing would suggest a wrong rent.
+ */
+export async function withPercentHikes(gateway: SheetsGateway, values: unknown[][]): Promise<unknown[][]> {
+  const rows = ambiguousHikeRows(values);
+  if (rows.length === 0) return values;
+  const shown = await gateway.getValues(SETTINGS_TAB, HIKE_RANGE, "FORMATTED_VALUE");
+  return values.map((row, at) => {
+    if (!rows.includes(at + 1) || !/%\s*$/.test(String(shown[at]?.[0] ?? ""))) return row;
+    const copy = [...row];
+    copy[HIKE_COLUMN] = asPercent(row[HIKE_COLUMN] as number);
+    return copy;
+  });
+}
+
+/** The hikes of portions that look like a slip, by cell: below 1% (0.05 may be a 5% that lost its sign) or above 100%. */
+export function oddHikes(values: unknown[][]): { cell: string; hike: number }[] {
+  return values.flatMap((row, at) => {
+    const hike = row[HIKE_COLUMN];
+    const odd = at > 0 && isPortionRow(row) && typeof hike === "number" && ((hike > 0 && hike < 1) || hike > 100);
+    return odd ? [{ cell: `${colLetter(HIKE_COLUMN)}${at + 1}`, hike }] : [];
+  });
 }
 
 /** True when the Settings tab's header row has an Active column (H1 reads Active, by the looser header rule). */
@@ -95,9 +153,11 @@ const AMOUNT_HEADER = /^amount\s*(\d*)$/;
 /** The number a Tenant, Count or Amount header ends in ("" when it has none), or null when it is not that kind of header. */
 const numberOf = (pattern: RegExp, header: string) => pattern.exec(headerKey(header))?.[1] ?? null;
 
-const duplicateHeader = (name: string) =>
+/** `col` is the 0-based Schedule column of (one of) the headers, for the log, which does not carry the header itself. */
+const duplicateHeader = (name: string, col: number) =>
   sheetStructure(
     `Header "${name}" appears more than once in the Schedule tab. Give each portion its own headers, for example Tenant, Count, Amount, then Tenant2, Count2, Amount2.`,
+    `The Schedule header in column ${colLetter(col)} (${lengthOf(name)}) appears more than once.`,
   );
 
 /**
@@ -117,22 +177,24 @@ export function inferPortions(headerRow: unknown[]): PortionConfig[] {
     if (/^tenant/.test(headerKey(header)) && numberOf(TENANT_HEADER, header) === null) {
       throw sheetStructure(
         `"${header}" looks like a Tenant column but is not named like one. Use Tenant, Tenant2, Tenant3 and so on.`,
+        `The Schedule header in column ${colLetter(index)} (${lengthOf(header)}) looks like a Tenant column but is not named like one.`,
       );
     }
     const number = numberOf(TENANT_HEADER, header);
     if (number === null) return;
     if (seen.has(header.toLowerCase())) {
-      throw duplicateHeader(header);
+      throw duplicateHeader(header, index);
     }
     const [count, amount] = pairWith(cells, index, number);
     if (count === null || amount === null) {
       throw sheetStructure(
         `"${header}" must be followed by a Count and an Amount column in the Schedule tab.`,
+        `The Tenant header in column ${colLetter(index)} of the Schedule tab (${lengthOf(header)}) is not followed by a Count and an Amount column.`,
       );
     }
-    for (const name of [header, cells[count], cells[amount]]) {
-      const key = name.toLowerCase();
-      if (seen.has(key)) throw duplicateHeader(name);
+    for (const col of [index, count, amount]) {
+      const key = cells[col].toLowerCase();
+      if (seen.has(key)) throw duplicateHeader(cells[col], col);
       seen.add(key);
     }
     chosen.push(count, amount);
@@ -154,7 +216,7 @@ export function inferPortions(headerRow: unknown[]): PortionConfig[] {
   // column's header reads the same as is refused: renaming the first of them would quietly re-point the portion
   // at the other.
   for (const at of chosen) {
-    if (cells.filter((other) => headerKey(other) === headerKey(cells[at])).length > 1) throw duplicateHeader(cells[at]);
+    if (cells.filter((other) => headerKey(other) === headerKey(cells[at])).length > 1) throw duplicateHeader(cells[at], at);
   }
   return portions;
 }
@@ -397,7 +459,12 @@ function note(report: EnsureReport, tab: string, done: "created" | "filled" | "n
   if (done !== "none") report[done].push(tab);
 }
 
-type SettingsRow = { portion: PortionConfig; sheetRow: number };
+type SettingsRow = {
+  portion: PortionConfig;
+  sheetRow: number;
+  /** The hike cell holds a fraction that it shows as a percent, so what is written to it is a fraction too. */
+  percentHike?: boolean;
+};
 
 /** A portion id is typed by hand and becomes a key and a URL part, so it is kept to letters, digits, - and _. */
 const PORTION_ID = /^[A-Za-z0-9_-]{1,20}$/;
@@ -429,12 +496,14 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
     if (!PORTION_ID.test(id)) {
       throw sheetStructure(
         `Settings row ${sheetRow}: the portion id "${shorten(id)}" can only use letters, numbers, - and _, up to 20 characters.`,
+        `Settings row ${sheetRow}: the portion id (${lengthOf(id)}) has a character it cannot have, or is too long.`,
       );
     }
     const first = idRows.get(id.toLowerCase());
     if (first !== undefined) {
       throw sheetStructure(
         `Settings rows ${first.row} and ${sheetRow} both use the portion id "${first.id}". Give each portion its own id.`,
+        `Settings rows ${first.row} and ${sheetRow} both use one portion id (${lengthOf(id)}).`,
       );
     }
     idRows.set(id.toLowerCase(), { row: sheetRow, id });
@@ -452,7 +521,8 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
       sheetRow,
       portion: {
         id,
-        name: String(row[1] ?? row[0]),
+        // Kept as typed, spaces included: the Payments Log is matched by it.
+        name: nameIn(row, id),
         tenantHeader: String(row[2] ?? ""),
         countHeader: String(row[3] ?? ""),
         amountHeader: String(row[4] ?? ""),
@@ -468,13 +538,18 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
   return portions;
 }
 
-/** The portions in the Settings tab's raw values (what `SETTINGS_RANGE` returns, unformatted). Reads nothing itself. */
+/** The portions in the Settings tab's values (what `SETTINGS_RANGE` returns, unformatted, after `withPercentHikes`). Reads nothing itself. */
 export function parseSettings(values: unknown[][]): PortionConfig[] {
   return parseSettingsRows(values).map((entry) => entry.portion);
 }
 
 async function readSettingsRows(gateway: SheetsGateway): Promise<SettingsRow[]> {
-  return parseSettingsRows(await gateway.getValues(SETTINGS_TAB, SETTINGS_RANGE, "UNFORMATTED_VALUE"));
+  const raw = await gateway.getValues(SETTINGS_TAB, SETTINGS_RANGE, "UNFORMATTED_VALUE");
+  const values = await withPercentHikes(gateway, raw);
+  return parseSettingsRows(values).map((entry) => {
+    const at = entry.sheetRow - 1;
+    return values[at][HIKE_COLUMN] === raw[at][HIKE_COLUMN] ? entry : { ...entry, percentHike: true };
+  });
 }
 
 export async function readSettings(gateway: SheetsGateway): Promise<PortionConfig[]> {
@@ -496,14 +571,61 @@ export function requireHikePercent(value: number, field: string): number {
   return value;
 }
 
-export type SettingsUpdate = {
+/**
+ * Makes sure that small hikes just written read back as they were meant. A hike of 1 or less written into a cell with a percent
+ * format reads as a hundred times as much, and the format of an empty cell, or of one that shows 500%, is not known beforehand:
+ * such a hike is written once more, as the fraction. A hike above 1 or of 0 reads the same in any cell, so without a small one
+ * nothing is read. Refused when a hike still does not read as it should.
+ */
+export async function settleHikes(gateway: SheetsGateway, wanted: readonly { id: string; hikePercent: number }[]): Promise<void> {
+  const small = wanted.filter(({ hikePercent }) => hikePercent > 0 && hikePercent <= 1);
+  if (small.length === 0) return;
+  const differing = async () => {
+    const rows = await readSettingsRows(gateway);
+    return small.flatMap(({ id, hikePercent }) => {
+      const row = rows.find((entry) => entry.portion.id === id);
+      if (row !== undefined && Math.abs(row.portion.hikePercent - hikePercent) < 1e-6) return [];
+      return [{ name: row?.portion.name ?? id, cell: `${colLetter(HIKE_COLUMN)}${row?.sheetRow ?? ""}`, hikePercent, percent: row?.percentHike === true }];
+    });
+  };
+  let wrong = await differing();
+  if (wrong.length > 0 && wrong.every(({ percent }) => percent)) {
+    await gateway.updateValues(wrong.map(({ cell, hikePercent }) => ({ tab: SETTINGS_TAB, a1: cell, values: [[hikePercent / 100]] })));
+    wrong = await differing();
+  }
+  if (wrong.length > 0) {
+    throw conflict(`The hike of ${wrong[0].name} may not have been saved. Check cell ${wrong[0].cell} of the Settings tab, then try again.`);
+  }
+}
+
+/** What the log says when a name is refused because another portion has it: the refusal quotes that name. */
+export const NAME_TAKEN_LOG = "Another portion already has that name.";
+
+/** The settings of one portion that can be edited. */
+export type PortionValues = { name: string; cycleLength: number | null; hikePercent: number };
+
+export type SettingsUpdate = PortionValues & {
   id: string;
-  name: string;
-  cycleLength: number | null;
-  hikePercent: number;
+  /** What the page showed when it was loaded. The request always carries it (`settingsBody`): without it nothing is checked. */
+  expected?: PortionValues;
 };
 
-/** Updates name, cycle length and hike % only. Header mapping is never edited here. */
+const sameValues = (a: PortionValues, b: PortionValues) =>
+  a.name.trim() === b.name.trim() && a.cycleLength === b.cycleLength && a.hikePercent === b.hikePercent;
+
+/**
+ * A page that is out of date must never put old values back over newer ones. The portion must still be as the page showed it, or
+ * already be as the page wants it: the same save again, after an answer that was lost, overwrites nothing.
+ */
+function requireSeen(stored: PortionConfig, update: SettingsUpdate): void {
+  if (update.expected === undefined || sameValues(stored, update.expected) || sameValues(stored, update)) return;
+  throw conflict(`The settings of ${stored.name.trim()} were changed since this page was opened, so nothing was saved. ${RELOAD_HINT}`);
+}
+
+/**
+ * Updates name, cycle length and hike % only. Header mapping is never edited here. Every portion is checked before anything is
+ * written: its values, that it is as the page showed it, and that a new name is not another portion's.
+ */
 export async function updateSettings(
   gateway: SheetsGateway,
   updates: SettingsUpdate[],
@@ -515,15 +637,19 @@ export async function updateSettings(
     const name = cleanText(update.name, "Portion name", { max: MAX_NAME_LENGTH, required: true });
     requireCycleLength(update.cycleLength, `portions.${index}.cycleLength`);
     requireHikePercent(update.hikePercent, `portions.${index}.hikePercent`);
+    requireSeen(found.portion, update);
     const row = found.sheetRow;
     return [
       { tab: SETTINGS_TAB, a1: `B${row}`, values: [[name]] },
       {
         tab: SETTINGS_TAB,
         a1: `F${row}:G${row}`,
-        values: [[update.cycleLength ?? "", update.hikePercent]],
+        values: [[update.cycleLength ?? "", found.percentHike ? update.hikePercent / 100 : update.hikePercent]],
       },
     ];
   });
+  const taken = takenPortionName(updates, current.map((entry) => entry.portion));
+  if (taken !== null) throw validation(nameTakenMessage(taken.other), `portions.${taken.index}.name`, NAME_TAKEN_LOG);
   await gateway.updateValues(writes.flat());
+  await settleHikes(gateway, updates);
 }

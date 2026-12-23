@@ -116,13 +116,15 @@ export default function PaymentSheet({
   // card that a background refresh has since changed.
   const [seenEntry] = useState(() => (mode === "edit" ? (card?.entry ?? undefined) : undefined));
 
-  const initialAmount =
+  // Offered in whole rupees, which is all a payment can be saved in: a rent typed in the Sheet can have a fraction. An edit is
+  // still checked against the exact amount (`seenEntry`).
+  const storedAmount =
     mode === "edit"
       ? seenEntry?.amount
       : mode === "log"
         ? card?.next?.suggestedAmount
         : undefined;
-  const [amount, setAmount] = useState(initialAmount !== undefined ? String(initialAmount) : "");
+  const [amount, setAmount] = useState(storedAmount !== undefined ? String(Math.round(storedAmount)) : "");
   const [date, setDate] = useState(defaultDate);
   const [tenantName, setTenantName] = useState("");
   const [busy, setBusy] = useState(false);

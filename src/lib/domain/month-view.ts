@@ -1,6 +1,7 @@
 import { nextCount, startsNewCycle, suggestAmount, sumAmounts } from "./rent-rules";
 import { currentTenancy, sameTenantName, summarize, type Tenancy } from "./tenancy";
 import type {
+  CellToFix,
   MonthView,
   NextPayment,
   PortionCard,
@@ -149,6 +150,7 @@ export function deriveMonthView(
   portions: PortionConfig[],
   month: YearMonth,
   tenancies: Tenancy[] = [],
+  cellsToFix: readonly CellToFix[] = [],
 ): MonthView {
   // A switched-off portion is on the screen in a month it has an entry for (its history) and in any month it is still let in, by
   // the vacancy rule (its tenant has not moved out), so switching it off, or switching it off by hand, can never hide rent that
@@ -202,6 +204,11 @@ export function deriveMonthView(
     };
   });
 
+  // Only for a card that has no payment: with the month on two rows, the other one may hold it.
+  const toFix = cellsToFix.filter(
+    (item) => compareYm(item.month, month) === 0 && cards.some((card) => card.portionId === item.portionId && card.entry === null),
+  );
+
   return {
     month,
     cards,
@@ -209,5 +216,6 @@ export function deriveMonthView(
     due: sumAmounts(cards.map((card) => card.rentReference ?? card.entry?.amount)),
     difference: sumAmounts(cards.map((card) => card.rentDifference)),
     paidCount: cards.filter((card) => card.status === "paid").length,
+    ...(toFix.length > 0 ? { cellsToFix: toFix } : {}),
   };
 }

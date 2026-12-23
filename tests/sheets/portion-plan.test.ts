@@ -1068,3 +1068,12 @@ describe("planTotalNote", () => {
     expect(planTotalNote(empty, layout, TOTAL_HEADER, plan(), "Back room")).toBeNull();
   });
 });
+
+describe("planAddPortion: a portion whose Name cell is blank", () => {
+  it("is called by its id, so a new portion cannot take that name", async () => {
+    const settings = settingsGrid();
+    settings[1][1] = "";
+    const input = await inputFor(world(settings));
+    expect(() => planAddPortion(input, { name: "p1", cycleLength: 11, hikePercent: 5 })).toThrow('There is already a portion called "p1". Choose a different name.');
+  });
+});

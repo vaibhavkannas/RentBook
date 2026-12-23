@@ -16,6 +16,11 @@ export class AppError extends Error {
     readonly details?: Record<string, unknown>,
     /** The HTTP status to answer with, when it is not the usual one of the code (415 and 413 are "validation"). */
     readonly status?: number,
+    /**
+     * What the server log says in place of `message`, when the message quotes what is typed in the Sheet (which can be a tenant's
+     * name): the place and the length, never the text. It is for the log alone, so it is not in `details`, which the browser gets.
+     */
+    readonly logMessage?: string,
   ) {
     super(message);
     this.name = "AppError";
@@ -30,9 +35,10 @@ export const forbidden = () => new AppError("forbidden", "Only the owner can do 
 /**
  * `field` says which input the message is about (`amount`, `fields.phone`, `portions.0.name`): it goes in the answer's
  * details, so a screen can show the message beside that field.
+ * `logMessage` is needed when `message` quotes what is typed in the Sheet: see AppError.
  */
-export const validation = (message: string, field?: string) =>
-  new AppError("validation", message, field === undefined ? undefined : { field });
+export const validation = (message: string, field?: string, logMessage?: string) =>
+  new AppError("validation", message, field === undefined ? undefined : { field }, undefined, logMessage);
 
 /** The request could not be read: it was not sent as JSON, or its body is not JSON. A person cannot act on more than this. */
 export const UNREADABLE_REQUEST_MESSAGE = `That request couldn't be read. ${RELOAD_HINT}`;
@@ -57,8 +63,9 @@ export const crossOriginRequest = () =>
 export const conflict = (message: string, details?: Record<string, unknown>) =>
   new AppError("conflict", message, details);
 
-export const sheetStructure = (message: string) =>
-  new AppError("sheet-structure", message);
+/** `logMessage` is needed whenever `message` quotes what is typed in the Sheet: see AppError. */
+export const sheetStructure = (message: string, logMessage?: string) =>
+  new AppError("sheet-structure", message, undefined, undefined, logMessage);
 
 export const configError = (message: string) => new AppError("config", message);
 

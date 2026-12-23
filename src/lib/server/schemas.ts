@@ -94,19 +94,30 @@ export const tenancyLogRowSchema = z.tuple([
 /** A history retry sends back only the token the server gave it: the rows inside are signed and cannot be changed. */
 export const historyRetryBody = z.object({ token: z.string().min(1).max(4000) });
 
-export const settingsBody = z.object({
-  portions: z
-    .array(
-      z.object({
-        id: z.string().min(1).max(20),
-        name: safeText(MAX_NAME_LENGTH, { label: "Portion name", required: true }),
-        cycleLength: z.number().nullable(),
-        hikePercent: z.number(),
-      }),
-    )
-    .min(1)
-    .max(20),
-});
+/**
+ * The settings of portions, each with `expected`: what the page showed when it was loaded, so that a page that is out of date is
+ * refused. A stored name is typed by hand and can be one that could not be saved here, so it is only bounded. A page from before
+ * `expected` was sent is out of date too, and is told so.
+ */
+export const settingsBody = z
+  .object({
+    portions: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(20),
+          name: safeText(MAX_NAME_LENGTH, { label: "Portion name", required: true }),
+          cycleLength: z.number().nullable(),
+          hikePercent: z.number(),
+          expected: z.object({ name: z.string().max(MAX_TEXT), cycleLength: z.number().nullable(), hikePercent: z.number() }).optional(),
+        }),
+      )
+      .min(1)
+      .max(20),
+  })
+  .superRefine((body, ctx) => {
+    const without = body.portions.findIndex((portion) => portion.expected === undefined);
+    if (without !== -1) ctx.addIssue({ code: "custom", message: PAGE_OUT_OF_DATE_MESSAGE, path: ["portions", without, "expected"] });
+  });
 
 /** A portion's name, as the settings take it: the text typed, trimmed, 1 to 60 characters. */
 const portionName = safeText(MAX_NAME_LENGTH, { label: "Portion name", required: true });

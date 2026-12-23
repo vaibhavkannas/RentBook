@@ -46,7 +46,7 @@ These three are under **More**, and only read your Sheet. Each opens with a summ
 
 ## Portion settings
 
-For the owner: **More**, then **Portion settings**. For each portion, set **Payments per cycle** (after that many payments the count starts again at 1 and the hike is added) or tick **Count never resets**, set **Hike at each new cycle (%)**, and tap **Save settings**. Do this before the first payment: the app cannot change a payment count later.
+For the owner: **More**, then **Portion settings**. For each portion, set **Payments per cycle** (after that many payments the count starts again at 1 and the hike is added) or tick **Count never resets**, set **Hike at each new cycle (%)** (5 for 5%), and tap **Save settings**. Do this before the first payment: the app cannot change a payment count later.
 
 **Add a portion** adds one, with its name, cycle and hike. **Switch off** takes a portion off the month screen when it is no longer rented out; its payments and tenants stay, and it can be switched on again. **Change order** sets the order of the cards.
 

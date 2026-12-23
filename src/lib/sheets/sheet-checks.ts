@@ -1,8 +1,8 @@
-import type { PortionConfig, ScheduleRow } from "@/lib/domain/types";
+import type { CellToFix, PortionConfig, ScheduleRow } from "@/lib/domain/types";
 import { ymKey } from "@/lib/domain/year-month";
 import { getBrand } from "@/lib/brand";
 import { AppError } from "@/lib/errors";
-import { formatMonthTitle, indiaDayKey } from "@/lib/format";
+import { formatMonthTitle, indiaDayKey, MAX_NAMED, namedList } from "@/lib/format";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { renameFirstAdvice, type Check, type CheckStatus, type SetupStep } from "@/lib/setup-checks";
 import { colLetter } from "./a1";
@@ -10,18 +10,21 @@ import { isBlankCell } from "./cells";
 import type { SheetsGateway } from "./gateway";
 import { findHeader, headerKey } from "./headers";
 import { DEFAULT_TAB_NAMES, TAB_VARIABLES, type AppTab, type TabKey } from "./tab-names";
-import { findHeaderRowIndex, parseSchedule, shorten, type ScheduleLayout } from "./schedule";
+import { duplicateMonths, findHeaderRowIndex, parseSchedule, shorten, type ScheduleLayout } from "./schedule";
 import {
   activeCellsToFix,
   inferPortions,
   LOG_TAB,
   logHeaderUpgrade,
   LOG_HEADERS,
+  oddHikes,
   parseSettings,
+  sameNameRows,
   SETTINGS_RANGE,
   SETTINGS_TAB,
   settingsIsEmpty,
   settingsMissing,
+  withPercentHikes,
 } from "./settings-store";
 import { parseTenancyLog, TENANCY_LOG_RANGE, TENANCY_LOG_TAB, tenancyLogHeaderProblem } from "./tenancy-log-store";
 import { parseTenancies, TENANTS_RANGE, TENANTS_TAB } from "./tenants-store";
@@ -29,7 +32,8 @@ import { parseTenancies, TENANTS_RANGE, TENANTS_TAB } from "./tenants-store";
 /**
  * A read-only look at the owner's Sheet, for the Set up page and Diagnostics: one check for each part of the connection
  * (what was found, what to do about it) and a few counts and times. It reads three times (the tab list, ONE read of the
- * tabs that are there, ONE read of the last month's row and the row under it) and never writes, never creates a tab and
+ * tabs that are there, ONE read of the last month's row and the row under it; and one of what the hike cells show, only when a hike
+ * is 1 or less) and never writes, never creates a tab and
  * never runs the app's own tab check. Nothing it returns holds a person's name, a phone number or an amount: only counts,
  * times, tab titles and header texts, and the words of the Sheet's own error messages.
  */
@@ -137,20 +141,49 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 /** What to tell the owner about Active cells that are not Yes or No: where they are (up to five, then how many more), and what to do. */
 function activeCellsAdvice(rows: number[]): { detail: string; fix: string } {
-  const names = rows.map((row) => `H${row}`);
-  const shown = names.slice(0, 5);
-  const more = names.length - shown.length;
-  const where =
-    more > 0
-      ? `${shown.join(", ")} and ${more} more`
-      : shown.length < 2
-        ? shown.join("")
-        : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+  const where = namedList(rows.map((row) => `H${row}`));
   const one = rows.length === 1;
   return {
     detail: `${one ? "Cell" : "Cells"} ${where} ${one ? "is" : "are"} not Yes or No, so ${one ? "that portion counts" : "those portions count"} as on.`,
     fix: `Type Yes or No in ${where}, or empty ${one ? "it" : "them"}.`,
   };
+}
+
+/** What to tell the owner about the Settings tab's rows: Active cells to fix, and portions with the same name. Null when there is neither. */
+function settingsAdvice(activeRows: number[], sameName: number[]): { detail: string; fix: string } | null {
+  const found = activeRows.length > 0 ? [activeCellsAdvice(activeRows)] : [];
+  if (sameName.length > 0) {
+    found.push({
+      detail: `The portions in rows ${namedList(sameName.map(String))} share a name with another portion, so they can't be told apart.`,
+      fix: "Give each portion its own name in column B.",
+    });
+  }
+  return found.length === 0 ? null : { detail: found.map((item) => item.detail).join(" "), fix: found.map((item) => item.fix).join(" ") };
+}
+
+/**
+ * What to tell the owner about the months: one that is on two rows (nothing can be saved for it), and a count or an amount that is
+ * not a number (the month counts as unpaid). Null when there is neither. It names rows and cells, never what a cell holds.
+ */
+function monthsAdvice(rows: readonly ScheduleRow[], cellsToFix: readonly CellToFix[]): { detail: string; fix: string } | null {
+  const twice = duplicateMonths(rows);
+  const details: string[] = [];
+  const fixes: string[] = [];
+  if (twice.length > 0) {
+    const more = twice.length - MAX_NAMED;
+    const named = twice.slice(0, MAX_NAMED).map((item) => `${formatMonthTitle(item.month)} is on rows ${namedList(item.rows.map(String))}`);
+    details.push(
+      `${named.join(", ")}${more > 0 ? ` and ${plural(more, "more month", "more months")} on several rows` : ""}, so ${twice.length === 1 ? "its" : "their"} payments can't be saved.`,
+    );
+    fixes.push("Keep one row for each month: move anything you need onto one row, then delete the other.");
+  }
+  if (cellsToFix.length > 0) {
+    const where = namedList(cellsToFix.map((item) => item.cell));
+    const one = cellsToFix.length === 1;
+    details.push(`${one ? "Cell" : "Cells"} ${where} ${one ? "is not a number, so that month counts" : "are not numbers, so those months count"} as unpaid.`);
+    fixes.push(one ? "Type the amount as a plain number, such as 5450." : "Type the amounts as plain numbers, such as 5450.");
+  }
+  return details.length === 0 ? null : { detail: details.join(" "), fix: fixes.join(" ") };
 }
 
 /** The Settings check's words: the portions that are on, each with its columns, and how many are switched off (none said when none are). */
@@ -270,6 +303,8 @@ export async function checkSheet(
     try {
       const answers = await gateway.getManyValues(wanted, "UNFORMATTED_VALUE");
       wanted.forEach(({ tab }, index) => grids.set(tab, answers[index] ?? []));
+      const settings = grids.get(SETTINGS_TAB);
+      if (settings !== undefined) grids.set(SETTINGS_TAB, await withPercentHikes(gateway, settings));
     } catch (error) {
       return connectionFailed(error, facts);
     }
@@ -365,6 +400,8 @@ export async function checkSheet(
   let portions: PortionConfig[] | null = null;
   /** The columns the portions use, once they have been checked against the header row. */
   const portionColumns = new Set<number>();
+  /** The Count and Amount cells that are not a number, once the portions' columns are known. */
+  let cellsToFix: CellToFix[] = [];
   let settingsCheck: Check;
   const seedFrom = (): Parsed<number> | null =>
     view === null ? null : attempt(() => inferPortions(view!.headers).length);
@@ -447,7 +484,11 @@ export async function checkSheet(
           for (const cols of columns.value.layout.portionCols.values()) {
             portionColumns.add(cols.tenant).add(cols.count).add(cols.amount);
           }
-          const advice = toFix.length > 0 ? activeCellsAdvice(toFix) : null;
+          if (layout !== null) {
+            const whole = attempt(() => parseSchedule(scheduleGrid!, portions!, null));
+            if (isOk(whole)) cellsToFix = whole.value.cellsToFix ?? [];
+          }
+          const advice = settingsAdvice(toFix, sameNameRows(settingsGrid));
           settingsCheck =
             advice === null
               ? make("settings", "ok", foundAs("settings", portionsText(on, off)))
@@ -455,6 +496,13 @@ export async function checkSheet(
         }
       }
     }
+  }
+
+  // The months again, now that the portions' columns are known: what was found stays, with what to put right after it.
+  if (view !== null && view.parsed !== null && isOk(view.parsed)) {
+    const advice = monthsAdvice(view.parsed.value.rows, cellsToFix);
+    const at = checks.findIndex((check) => check.id === "months");
+    if (advice !== null) checks[at] = make("months", "warn", `${checks[at].detail} ${advice.detail}`, advice.fix);
   }
 
   // The row under the last month, and the total column.
@@ -598,9 +646,17 @@ export async function checkSheet(
 
   // Step 6 follows the Settings tab.
   const reminder = "Check each portion's payments per cycle and hike before the first payment.";
+  const odd = settingsGrid === undefined ? [] : oddHikes(settingsGrid);
   checks.push(
     settingsCheck.status === "ok" || settingsCheck.status === "warn"
-      ? make("portion-settings", "ok", reminder)
+      ? odd.length === 0
+        ? make("portion-settings", "ok", reminder)
+        : make(
+            "portion-settings",
+            "warn",
+            `The ${odd.length === 1 ? "hike in cell" : "hikes in cells"} ${namedList(odd.map(({ cell, hike }) => `${cell} (${hike}%)`))} ${odd.length === 1 ? "looks" : "look"} wrong. A hike is usually from 1% to 100%.`,
+            "Type it as a plain number, such as 5 for 5%.",
+          )
       : settingsCheck.status === "todo"
         ? make("portion-settings", "todo", reminder)
         : make("portion-settings", "skip", WAITING),

@@ -24,7 +24,8 @@ function problem(schema: ZodType, value: unknown): string | null {
 const payment = { month: "2026-10", portionId: "p1", amount: 5450, dateReceived: "2026-10-05" };
 const tenancy = { portionId: "p1", tenant: "Asha", fields: { moveIn: "2026-10-01" } };
 const moveOut = { id: "t-1", expectedUpdatedAt: "2026-10-01T00:00:00.000Z", moveOut: "2026-12-31" };
-const settings = { portions: [{ id: "p1", name: "Ground floor", cycleLength: 11, hikePercent: 5 }] };
+const seen = { name: "Ground floor", cycleLength: 11, hikePercent: 5 };
+const settings = { portions: [{ id: "p1", ...seen, expected: seen }] };
 
 describe("paymentBody", () => {
   it("takes a date received from 2000 to 2100", () => {
@@ -292,6 +293,17 @@ describe("settingsBody", () => {
     expect(problem(settingsBody, named("Ground\nfloor"))).toBe(
       "portions.0.name: Portion name cannot have line breaks or other control characters.",
     );
+  });
+
+  it("needs what the page showed for every portion: a page that does not send it is out of date", () => {
+    const { expected, ...without } = settings.portions[0];
+    expect(problem(settingsBody, { portions: [settings.portions[0], { ...without, id: "p2" }] })).toBe(
+      "portions.1.expected: This page is out of date. Tap another tab at the bottom of the screen and come back, then try again.",
+    );
+    // a problem with what was typed is said first: it can be put right on the screen
+    expect(problem(settingsBody, { portions: [without, { ...settings.portions[0], id: "p2", name: "" }] })).toMatch(/^portions\.1\.name/);
+    // a stored name can be one that could not be typed here
+    expect(problem(settingsBody, { portions: [{ ...without, expected: { ...expected, name: `Long\n${"x".repeat(80)}` } }] })).toBeNull();
   });
 });
 

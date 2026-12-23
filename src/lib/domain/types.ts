@@ -29,6 +29,12 @@ export type ScheduleRow = {
   entries: Map<string, PortionEntry | null>;
 };
 
+/**
+ * A Count or Amount cell of the Schedule ("D5") that is not a number where the month needs one, such as an amount typed as text
+ * ("5,450"): the app does not guess what it means, so the portion has no payment that month until it is fixed. Never what it holds.
+ */
+export type CellToFix = { cell: string; month: YearMonth; portionId: string };
+
 export type NextPayment = {
   tenant: string;
   count: number;
@@ -97,6 +103,8 @@ export type MonthView = {
   /** Extra (positive) or short (negative) across the paid cards that have a reference rent. */
   difference: number;
   paidCount: number;
+  /** The cells that keep a card of this month from having its payment. Left out when there are none. */
+  cellsToFix?: CellToFix[];
 };
 
 /**
@@ -107,4 +115,5 @@ export type RentSnapshot = {
   portions: PortionConfig[];
   rows: ScheduleRow[];
   tenancies: Tenancy[];
+  cellsToFix?: CellToFix[];
 };

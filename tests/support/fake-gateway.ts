@@ -1,4 +1,4 @@
-import { colIndex } from "@/lib/sheets/a1";
+import { colIndex, colLetter } from "@/lib/sheets/a1";
 import type {
   CellWrite,
   RangeRequest,
@@ -27,6 +27,7 @@ type Grid = unknown[][];
  *   reaches past them fails with Google's "exceeds grid limits" and changes nothing, and `ensureColumnCount` widens the
  *   tab. A tab not named there has as many as it needs. Reads are never refused (the Google gateway reads past the grid as empty).
  * Methods listed in `failOn` throw on every call while they stay listed.
+ * - A cell in `percentCells` ("Settings!G3") has a percent format: a number in it is shown (FORMATTED_VALUE) with a % sign, 0.05 as "5%".
  * `delayMs` makes every call take that long before it reads or changes anything,
  * like network latency, so two requests that overlap in time really interleave.
  */
@@ -37,8 +38,11 @@ export class FakeGateway implements SheetsGateway {
   delayMs: number;
   /** The number of columns of each tab that has a limit (see above). */
   readonly gridColumns = new Map<string, number>();
+  /** The cells with a percent format, as "Tab!A1" (see above). */
+  readonly percentCells: Set<string>;
 
-  constructor(initial: Record<string, Grid> = {}, options: { delayMs?: number; gridColumns?: Record<string, number> } = {}) {
+  constructor(initial: Record<string, Grid> = {}, options: { delayMs?: number; gridColumns?: Record<string, number>; percentCells?: string[] } = {}) {
+    this.percentCells = new Set(options.percentCells);
     this.delayMs = options.delayMs ?? 0;
     for (const [title, columns] of Object.entries(options.gridColumns ?? {})) this.gridColumns.set(title, columns);
     for (const [title, grid] of Object.entries(initial)) {
@@ -90,7 +94,10 @@ export class FakeGateway implements SheetsGateway {
       const endCol = range.endCol ?? row.length - 1;
       const slice = Array.from(
         row.slice(range.startCol, Math.min(endCol, row.length - 1) + 1),
-        (value) => readCell(value, render),
+        (value, at) =>
+          render === "FORMATTED_VALUE" && typeof value === "number" && this.percentCells.has(`${tab}!${colLetter(range.startCol + at)}${r}`)
+            ? `${Number((value * 100).toPrecision(12))}%`
+            : readCell(value, render),
       );
       while (slice.length > 0 && isEmpty(slice[slice.length - 1])) slice.pop();
       out.push(slice);

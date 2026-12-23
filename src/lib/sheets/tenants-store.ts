@@ -2,7 +2,7 @@ import { isAdvanceStatus, type AdvanceStatus, type Tenancy } from "@/lib/domain/
 import { isoDayFromSerial } from "@/lib/domain/year-month";
 import { sheetStructure } from "@/lib/errors";
 import { colLetter } from "./a1";
-import { isBlankCell, text } from "./cells";
+import { isBlankCell, lengthOf, text } from "./cells";
 import type { CellWrite, SheetsGateway } from "./gateway";
 import { headerKey } from "./headers";
 import { shorten } from "./schedule";
@@ -64,19 +64,22 @@ export async function ensureTenantsTab(
 /**
  * Compares row 1 with the fifteen headers, by position (capitals, spaces around a header, doubled or no-break
  * spaces and invisible characters do not matter: see `headerKey`). Returns the first wrong or missing one in plain
- * words, or null when columns A to O are right. Columns to the right of O are not looked at.
+ * words, for the person (`message`) and for the log (`log`: the length of what is there, not the text), or null when columns A
+ * to O are right. Columns to the right of O are not looked at.
  */
-function headerProblem(header: unknown[]): string | null {
+function headerProblem(header: unknown[]): { message: string; log: string } | null {
   for (let index = 0; index < TENANT_HEADERS.length; index++) {
     const found = String(header[index] ?? "").trim();
     if (headerKey(found) !== headerKey(TENANT_HEADERS[index])) {
       // The header is typed by hand: only a short stretch of it is quoted.
       const quoted = shorten(found);
-      return (
-        `The Tenants tab must have "${TENANT_HEADERS[index]}" in column ${colLetter(index)} ` +
-        `(found ${quoted === "" ? "nothing" : `"${quoted}"`}). Columns A to ${LAST_COLUMN} must keep the ` +
-        `${TENANT_HEADERS.length} Tenants headers in their original order; extra columns may go to the right.`
-      );
+      return {
+        message:
+          `The Tenants tab must have "${TENANT_HEADERS[index]}" in column ${colLetter(index)} ` +
+          `(found ${quoted === "" ? "nothing" : `"${quoted}"`}). Columns A to ${LAST_COLUMN} must keep the ` +
+          `${TENANT_HEADERS.length} Tenants headers in their original order; extra columns may go to the right.`,
+        log: `The Tenants tab must have "${TENANT_HEADERS[index]}" in column ${colLetter(index)} (found ${found === "" ? "nothing" : `another text of ${lengthOf(found)}`}).`,
+      };
     }
   }
   return null;
@@ -101,7 +104,7 @@ const status = (cell: unknown): AdvanceStatus | null => (isAdvanceStatus(cell) ?
  */
 export function parseTenancies(values: unknown[][]): Tenancy[] {
   const problem = headerProblem(values[0] ?? []);
-  if (problem !== null) throw sheetStructure(problem);
+  if (problem !== null) throw sheetStructure(problem.message, problem.log);
   const tenancies: Tenancy[] = [];
   values.forEach((cells, index) => {
     if (index === 0 || cells.every(isBlankCell)) return;
