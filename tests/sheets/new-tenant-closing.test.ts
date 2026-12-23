@@ -149,10 +149,21 @@ describe("a New tenant that is undone", () => {
     expect((await asha(ctx))[0].moveOut).toBe("2026-10-05");
   });
 
-  it("opens nothing while the portion has another open tenancy (a New tenant with details), and changes no row", async () => {
-    const { fake, ctx } = await ready();
+  it("opens it again too when the New tenant had details, and withdraws the tenancy it added", async () => {
+    const { ctx } = await ready();
     await saveAsha(ctx);
     await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000, tenancy: { moveIn: "2026-10-01" } });
+    await undoPayment(ctx, { month: OCT, portionId: "p1", expected: { tenant: "Hari", count: 1, amount: 6000 } }, payOptions());
+    // the day before the move-in: Hari never came (see undo-new-tenant-details.test.ts)
+    expect((await asha(ctx)).map((t) => [t.tenant, t.moveIn, t.moveOut])).toEqual([["Asha", "2026-01-15", ""], ["Hari", "2026-10-01", "2026-09-30"]]);
+    expect(await months(ctx)).toEqual(ALL_DUE);
+  });
+
+  it("opens nothing while the portion has an open tenancy that the New tenant did not add, and changes no row", async () => {
+    const { fake, ctx } = await ready();
+    await saveAsha(ctx);
+    await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000 });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Hari", fields: { moveIn: "2026-10-01" } }, stamp());
     const before = structuredClone(fake.tabs.get(TENANTS_TAB));
     await undoPayment(ctx, { month: OCT, portionId: "p1", expected: { tenant: "Hari", count: 1, amount: 6000 } }, payOptions());
     expect(fake.tabs.get(TENANTS_TAB)).toEqual(before);

@@ -1,4 +1,4 @@
-import { sameTenantName, type Tenancy } from "@/lib/domain/tenancy";
+import { isWithdrawn, sameTenantName, type Tenancy } from "@/lib/domain/tenancy";
 import { formatDay, formatRupees, formatSavedAt } from "@/lib/format";
 
 /** The words the tenant details page shows about a tenancy, kept here so they can be tested. */
@@ -13,8 +13,12 @@ export function advanceSummary(t: Pick<Tenancy, "advance" | "advanceStatus" | "a
   return parts.join(" · ");
 }
 
-/** "15 Jan 2026 to 30 Sep 2026", or "From 15 Jan 2026" while the tenancy is current. A missing day is a dash. */
+/**
+ * "15 Jan 2026 to 30 Sep 2026", or "From 15 Jan 2026" while the tenancy is current. A missing day is a dash. A tenancy whose New
+ * tenant was undone never began: its days (the second is before the first) are not shown.
+ */
 export function tenancyPeriod(moveIn: string, moveOut: string): string {
+  if (isWithdrawn({ moveIn: moveIn.trim(), moveOut: moveOut.trim() })) return "Did not move in (New tenant undone)";
   const from = moveIn.trim() === "" ? "—" : formatDay(moveIn.trim());
   const to = moveOut.trim();
   return to === "" ? `From ${from}` : `${from} to ${formatDay(to)}`;
@@ -75,7 +79,7 @@ export function noCurrentTenancyNote(input: {
   mismatched: Pick<Tenancy, "tenant"> | null;
   /** The most recent past tenancy of the portion. */
   lastPast: Pick<Tenancy, "tenant" | "moveOut"> | undefined;
-  /** The portion shows as Vacant: saving details for the tenant who left then ends the vacancy, and the note says so. */
+  /** The portion shows as Vacant: saving details for the tenant who left then ends the vacancy from their move-in month, and the note says so. */
   vacant?: boolean;
   /** Today (YYYY-MM-DD). A move-out dated after it has not happened: the note says the tenant will move out, and claims no vacancy. */
   today?: string;
@@ -90,7 +94,7 @@ export function noCurrentTenancyNote(input: {
       return `${scheduleTenant} will move out on ${formatDay(lastPast.moveOut)}. ${start}`;
     }
     const note = `${scheduleTenant} moved out on ${formatDay(lastPast.moveOut)}. ${start}`;
-    return input.vacant ? `${note} The portion then stops showing as Vacant.` : note;
+    return input.vacant ? `${note} The portion then stops showing as Vacant from the month of the move-in date.` : note;
   }
   return null;
 }

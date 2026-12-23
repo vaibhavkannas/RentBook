@@ -204,6 +204,14 @@ describe("hikeAlerts: when there is none", () => {
     expect(hikeAlerts(snapshot(rows, [tenancyRow({ moveOut: "2026-09-30" })]), TODAY)).toEqual([]);
   });
 
+  it("has none in the months before the next tenant moves in, though their tenancy is on file", () => {
+    const next = (moveIn: string) => tenancyRow({ rowNumber: 3, id: "t-2", tenant: "Zara", moveIn });
+    const left = tenancyRow({ moveOut: "2026-09-30" });
+    expect(hikeAlerts(snapshot(rows, [left, next("2026-12-15")]), TODAY)).toEqual([]);
+    // from the move-in month the portion is let
+    expect(hikeAlerts(snapshot(rows, [left, next("2026-10-15")]), TODAY)).toHaveLength(1);
+  });
+
   it("has none when the move-out is recorded for a later day and the hike month is already vacant", () => {
     // a September count of 10 of 11: the hike is for November, and the tenant leaves on 31 October (let now, vacant in November)
     const soon = p1Rows([2026, 9, 10]);

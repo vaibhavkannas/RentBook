@@ -111,14 +111,21 @@ describe("the words of an entry", () => {
     expect(entry.lines).toEqual(["Move-out date removed (was 5 Oct 2026)."]);
   });
 
-  it("keeps the other lines of such an entry, and the plain title when a Move-out date is only changed or set", () => {
+  it("keeps the other lines of such an entry, and the plain title when no Move-out date was changed", () => {
     const [opened] = one([item({ field: "Move-out date", oldValue: "2026-10-05", newValue: "" }), item({ field: "Refund", oldValue: "", newValue: 500 })]);
     expect(opened.title).toBe("Asha's tenancy was opened again.");
     expect(opened.lines).toEqual(["Move-out date removed (was 5 Oct 2026).", "Refund set to ₹\u00a0500."]);
-    for (const [oldValue, newValue] of [["2026-10-05", "2026-10-09"], ["", "2026-10-09"], ["", ""]] as const) {
-      const [other] = one([item({ field: "Move-out date", oldValue, newValue })]);
-      expect(other.title, `${oldValue} to ${newValue}`).toBe("Details changed for Asha.");
-    }
+    const [other] = one([item({ field: "Move-out date", oldValue: "", newValue: "" })]);
+    expect(other.title).toBe("Details changed for Asha.");
+  });
+
+  it("Edited with a Move-out date given (an undo of the New tenant that added the tenancy): says they did not move in, and the day", () => {
+    const [set] = one([item({ field: "Move-out date", oldValue: "", newValue: "2026-10-09" })]);
+    expect(set.title).toBe("Asha did not move in: the New tenant was undone.");
+    expect(set.lines).toEqual(["Move-out date set to 9 Oct 2026."]);
+    // the next New tenant, entered over this one for the same month, had closed it before the undo
+    const [changed] = one([item({ field: "Move-out date", oldValue: "2026-10-05", newValue: "2026-10-04" })]);
+    expect(changed.title).toBe(set.title);
   });
 
   it("calls a tenancy it has no name for a past tenant, with a capital, when it was opened again", () => {

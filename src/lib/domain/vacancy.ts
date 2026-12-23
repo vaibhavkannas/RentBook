@@ -1,4 +1,4 @@
-import { currentTenancy, pastTenancies, sameTenantName, type Tenancy } from "./tenancy";
+import { isWithdrawn, pastTenancies, sameTenantName, type Tenancy } from "./tenancy";
 import type { PortionEntry, ScheduleRow, Vacancy, YearMonth } from "./types";
 import { addMonths, compareYm, isValidIsoDay, ymKey } from "./year-month";
 
@@ -9,7 +9,8 @@ import { addMonths, compareYm, isValidIsoDay, ymKey } from "./year-month";
  *
  * - `occupied`: the month has an entry, or the portion is let as far as the Sheet says (the month is due).
  * - `never`: no entry in any earlier month. The portion has never had a tenant (a card "needs a tenant").
- * - `vacant`: the last tenant moved out `since` that day, on or before the 1st of the month.
+ * - `vacant`: the last tenant moved out `since` that day, on or before the 1st of the month, and no tenancy with no move-out
+ *   has started by the month. A tenancy that starts later leaves the months before its move-in month vacant.
  */
 export type Occupancy =
   | { state: "occupied" }
@@ -53,12 +54,24 @@ export function firstVacantMonth(moveOut: string): YearMonth {
 }
 
 /**
+ * Whether a tenancy starts in a month after `month`: the whole of the month of the move-in belongs to it, whatever the day. A
+ * Move-in that is blank or not a real day never starts later: a move-out recorded without details leaves it blank, and
+ * clearing that row's Move-out is how the owner takes the move-out back, so it must end the vacancy of every month (and not
+ * hide rent). With no month to compare, nothing starts later.
+ */
+const startsAfter = (t: Tenancy, month?: YearMonth): boolean =>
+  month !== undefined && isValidIsoDay(t.moveIn) && compareYm(monthOfDay(t.moveIn), month) > 0;
+
+/**
  * The tenant the Schedule last named for the portion, and the day they moved out, when the Tenants tab says they did and
  * nothing since says they stayed. Null when there is no such tenant:
  * - no entry (before `before`, when given),
- * - the portion has a current tenancy (no move-out),
+ * - the portion has a tenancy with no move-out that has started by `before` (any such tenancy, when `before` is not given),
  * - no past tenancy of the portion for that tenant name has a move-out that is a real day ("soon" says nothing), or
  * - rent was logged in a month after the one the tenant moved out in: the Sheet says they stayed.
+ * A stay that starts after `before` says nothing of that month: a tenant who comes back later and leaves again still left the
+ * first time. (A move-out typed before its own move-in is not such a stay; it is read by its move-out.) A tenancy that never began
+ * (its New tenant was undone, see `isWithdrawn`) says nothing at all: the tenant it names neither came nor left.
  */
 function leaver(
   rows: ScheduleRow[],
@@ -68,9 +81,13 @@ function leaver(
 ): { tenant: string; moveOut: string } | null {
   const last = latestEntryRow(rows, portionId, before);
   if (!last) return null;
-  if (currentTenancy(tenancies, portionId)) return null;
+  if (tenancies.some((t) => t.portionId === portionId && t.moveOut === "" && !startsAfter(t, before))) return null;
   const left = pastTenancies(tenancies, portionId).find(
-    (t) => isValidIsoDay(t.moveOut) && sameTenantName(t.tenant, last.entry.tenant),
+    (t) =>
+      isValidIsoDay(t.moveOut) &&
+      !isWithdrawn(t) &&
+      sameTenantName(t.tenant, last.entry.tenant) &&
+      !(startsAfter(t, before) && t.moveOut >= t.moveIn),
   );
   if (!left) return null;
   if (compareYm(last.month, monthOfDay(left.moveOut)) > 0) return null;
@@ -96,7 +113,8 @@ export function occupancyFor(
 
 /**
  * The portion's latest vacancy, whatever month it is looked at in: since when and who moved out. Null when the portion is
- * not vacant (never had a tenant, has a current tenancy, or rent was logged after the move-out). The tenant page uses it.
+ * not vacant (never had a tenant, has a tenancy with no move-out, even one that starts later, or rent was logged after the
+ * move-out). The tenant page uses it.
  */
 export function vacancyOf(rows: ScheduleRow[], tenancies: Tenancy[], portionId: string): Vacancy | null {
   const gone = leaver(rows, tenancies, portionId);

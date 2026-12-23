@@ -110,6 +110,9 @@ function moveOutDay(rows: readonly TenancyLogItem[]): { row: TenancyLogItem; day
 const openedAgain = (row: TenancyLogItem) =>
   row.field === "Move-out date" && row.oldValue !== "" && row.newValue === "";
 
+/** A row that gives a Move-out date with no Move out or New tenant behind it: the undo of the New tenant that added the tenancy. */
+const takenBack = (row: TenancyLogItem) => row.action === "Edited" && row.field === "Move-out date" && row.newValue !== "";
+
 function toEntry(rows: readonly TenancyLogItem[], names: ReadonlyMap<string, string>, viewerEmail: string | null | undefined): HistoryEntry {
   const [first] = rows;
   const when = indiaDayKey(first.savedAt) === null ? "Time not recorded" : formatSavedAt(first.savedAt);
@@ -128,7 +131,11 @@ function toEntry(rows: readonly TenancyLogItem[], names: ReadonlyMap<string, str
     case "Edited":
       // The Move-out date taken away is what an undo of a New tenant's first payment does to the tenancy it had closed. The line
       // under the title says which day it was.
-      title = rows.some(openedAgain) ? sentence(`${tenant}'s tenancy was opened again.`) : `Details changed for ${tenant}.`;
+      title = rows.some(openedAgain)
+        ? sentence(`${tenant}'s tenancy was opened again.`)
+        : rows.some(takenBack)
+          ? sentence(`${tenant} did not move in: the New tenant was undone.`)
+          : `Details changed for ${tenant}.`;
       break;
     case "Moved out":
       title = sentence(moved ? `${tenant} moved out on ${formatDay(moved.day)}.` : `${tenant} moved out.`);
