@@ -534,7 +534,9 @@ const MISFITS = `(() => {
 const narrowPhone: Check = {
   name: "narrow-phone",
   async run(run) {
-    const { page } = await run.actor("owner");
+    // The browser writes each request that finds no connection to its console.
+    run.expectsHttpError();
+    const { page, context } = await run.actor("owner");
     const september = `/?month=${currentYm(run.now).year - 1}-09`;
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
@@ -544,6 +546,17 @@ const narrowPhone: Check = {
         const misfits = await page.evaluate<string>(MISFITS);
         if (misfits !== "") throw new Error(`${address} at ${width} px: ${misfits}`);
         if (run.shots !== null) await page.screenshot({ path: path.join(run.shots, `narrow-${width}-${address.replace(/\W+/g, "")}.png`) });
+      }
+      // Offline the age of the figures is a longer line.
+      await open(run, page, "/");
+      await context.setOffline(true);
+      try {
+        await see(page.getByRole("region", { name: "Month summary" }).getByText(/Offline, updated/), "Offline in the summary");
+        const misfits = await page.evaluate<string>(MISFITS);
+        if (misfits !== "") throw new Error(`Offline at ${width} px: ${misfits}`);
+        if (run.shots !== null) await page.screenshot({ path: path.join(run.shots, `narrow-${width}-offline.png`) });
+      } finally {
+        await context.setOffline(false);
       }
     }
     await page.setViewportSize({ width: PHONE_WIDTH, height: 844 });

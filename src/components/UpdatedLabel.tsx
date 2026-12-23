@@ -25,9 +25,9 @@ export default function UpdatedLabel({ store, renderedAt }: { store: RefreshStor
     };
   }, [renderedAt]);
   // One piece with the dot before it, but on the narrowest phones (320 px), where the two do not fit beside the ring: there the
-  // line may break after the dot.
+  // line may break after the dot. The words for no connection are longer and do not fit on wider phones either.
   return (
-    <span className="whitespace-nowrap max-[359px]:whitespace-normal">
+    <span className={offline ? "whitespace-normal" : "whitespace-nowrap max-[359px]:whitespace-normal"}>
       {" · "}
       <span className="whitespace-nowrap">{updatedLabel(renderedAt, now, phase, offline)}</span>
     </span>
