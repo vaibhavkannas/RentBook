@@ -1,7 +1,7 @@
 import { getBrand } from "@/lib/brand";
 import { cleanText, MAX_NAME_LENGTH } from "@/lib/domain/input-rules";
 import type { PortionConfig } from "@/lib/domain/types";
-import { sheetStructure, tabMissing, unknownPortion, validation } from "@/lib/errors";
+import { conflict, sheetStructure, tabMissing, unknownPortion, validation } from "@/lib/errors";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { colLetter } from "./a1";
 import { isBlankCell, lengthOf } from "./cells";
@@ -75,11 +75,58 @@ export function activeCellsToFix(values: unknown[][]): number[] {
   if (!hasActiveColumn(values)) return [];
   const rows: number[] = [];
   values.slice(1).forEach((row, offset) => {
-    if ([row[2], row[3], row[4]].some(isBlankCell) || isBlankCell(row[0])) return;
+    if (!isPortionRow(row)) return;
     const cell = row[ACTIVE_COLUMN];
     if (cell !== undefined && cell !== null && cell !== "" && !isActiveFlag(cell)) rows.push(offset + 2);
   });
   return rows;
+}
+
+/** The 0-based column of the hike (G), and the cells it can be in. */
+export const HIKE_COLUMN = SETTINGS_HEADERS.indexOf("Hike %");
+const HIKE_RANGE = "G1:G50";
+
+/** A row of the Settings tab that is a portion: its id and its three header cells are filled in. */
+const isPortionRow = (row: readonly unknown[]) => ![row[0], row[2], row[3], row[4]].some(isBlankCell);
+
+/**
+ * The 1-based Settings rows of the portions whose hike is above 0 and not above 1. Google gives a hike typed as 5% as 0.05, and the
+ * number alone cannot say whether 0.5 is half a percent or fifty: see `withPercentHikes`.
+ */
+export function ambiguousHikeRows(values: unknown[][]): number[] {
+  return values.flatMap((row, at) => {
+    const hike = row[HIKE_COLUMN];
+    return at > 0 && isPortionRow(row) && typeof hike === "number" && hike > 0 && hike <= 1 ? [at + 1] : [];
+  });
+}
+
+/** A fraction as a percentage: 0.07 is 7, not the 7.000000000000001 the multiplication gives. */
+const asPercent = (fraction: number) => Math.round(fraction * 100 * 1e8) / 1e8;
+
+/**
+ * The Settings values with each hike as a percentage. A number above 1 is one already. For a smaller one the cell is asked for as it
+ * is shown: with a % sign it is a fraction (0.05 shown as 5% is 5), without one it is taken as typed (0.5 is half a percent). A
+ * Sheet with no such hike costs no request. A read that fails fails the whole read: guessing would suggest a wrong rent.
+ */
+export async function withPercentHikes(gateway: SheetsGateway, values: unknown[][]): Promise<unknown[][]> {
+  const rows = ambiguousHikeRows(values);
+  if (rows.length === 0) return values;
+  const shown = await gateway.getValues(SETTINGS_TAB, HIKE_RANGE, "FORMATTED_VALUE");
+  return values.map((row, at) => {
+    if (!rows.includes(at + 1) || !/%\s*$/.test(String(shown[at]?.[0] ?? ""))) return row;
+    const copy = [...row];
+    copy[HIKE_COLUMN] = asPercent(row[HIKE_COLUMN] as number);
+    return copy;
+  });
+}
+
+/** The hikes of portions that look like a slip, by cell: below 1% (0.05 may be a 5% that lost its sign) or above 100%. */
+export function oddHikes(values: unknown[][]): { cell: string; hike: number }[] {
+  return values.flatMap((row, at) => {
+    const hike = row[HIKE_COLUMN];
+    const odd = at > 0 && isPortionRow(row) && typeof hike === "number" && ((hike > 0 && hike < 1) || hike > 100);
+    return odd ? [{ cell: `${colLetter(HIKE_COLUMN)}${at + 1}`, hike }] : [];
+  });
 }
 
 /** True when the Settings tab's header row has an Active column (H1 reads Active, by the looser header rule). */
@@ -401,7 +448,12 @@ function note(report: EnsureReport, tab: string, done: "created" | "filled" | "n
   if (done !== "none") report[done].push(tab);
 }
 
-type SettingsRow = { portion: PortionConfig; sheetRow: number };
+type SettingsRow = {
+  portion: PortionConfig;
+  sheetRow: number;
+  /** The hike cell holds a fraction that it shows as a percent, so what is written to it is a fraction too. */
+  percentHike?: boolean;
+};
 
 /** A portion id is typed by hand and becomes a key and a URL part, so it is kept to letters, digits, - and _. */
 const PORTION_ID = /^[A-Za-z0-9_-]{1,20}$/;
@@ -475,13 +527,18 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
   return portions;
 }
 
-/** The portions in the Settings tab's raw values (what `SETTINGS_RANGE` returns, unformatted). Reads nothing itself. */
+/** The portions in the Settings tab's values (what `SETTINGS_RANGE` returns, unformatted, after `withPercentHikes`). Reads nothing itself. */
 export function parseSettings(values: unknown[][]): PortionConfig[] {
   return parseSettingsRows(values).map((entry) => entry.portion);
 }
 
 async function readSettingsRows(gateway: SheetsGateway): Promise<SettingsRow[]> {
-  return parseSettingsRows(await gateway.getValues(SETTINGS_TAB, SETTINGS_RANGE, "UNFORMATTED_VALUE"));
+  const raw = await gateway.getValues(SETTINGS_TAB, SETTINGS_RANGE, "UNFORMATTED_VALUE");
+  const values = await withPercentHikes(gateway, raw);
+  return parseSettingsRows(values).map((entry) => {
+    const at = entry.sheetRow - 1;
+    return values[at][HIKE_COLUMN] === raw[at][HIKE_COLUMN] ? entry : { ...entry, percentHike: true };
+  });
 }
 
 export async function readSettings(gateway: SheetsGateway): Promise<PortionConfig[]> {
@@ -501,6 +558,33 @@ export function requireCycleLength(value: number | null, field: string): number 
 export function requireHikePercent(value: number, field: string): number {
   if (!(Number.isFinite(value) && value >= 0 && value <= 100)) throw validation("Hike must be a number from 0 to 100.", field);
   return value;
+}
+
+/**
+ * Makes sure that small hikes just written read back as they were meant. A hike of 1 or less written into a cell with a percent
+ * format reads as a hundred times as much, and the format of an empty cell, or of one that shows 500%, is not known beforehand:
+ * such a hike is written once more, as the fraction. A hike above 1 or of 0 reads the same in any cell, so without a small one
+ * nothing is read. Refused when a hike still does not read as it should.
+ */
+export async function settleHikes(gateway: SheetsGateway, wanted: readonly { id: string; hikePercent: number }[]): Promise<void> {
+  const small = wanted.filter(({ hikePercent }) => hikePercent > 0 && hikePercent <= 1);
+  if (small.length === 0) return;
+  const differing = async () => {
+    const rows = await readSettingsRows(gateway);
+    return small.flatMap(({ id, hikePercent }) => {
+      const row = rows.find((entry) => entry.portion.id === id);
+      if (row !== undefined && Math.abs(row.portion.hikePercent - hikePercent) < 1e-6) return [];
+      return [{ name: row?.portion.name ?? id, cell: `${colLetter(HIKE_COLUMN)}${row?.sheetRow ?? ""}`, hikePercent, percent: row?.percentHike === true }];
+    });
+  };
+  let wrong = await differing();
+  if (wrong.length > 0 && wrong.every(({ percent }) => percent)) {
+    await gateway.updateValues(wrong.map(({ cell, hikePercent }) => ({ tab: SETTINGS_TAB, a1: cell, values: [[hikePercent / 100]] })));
+    wrong = await differing();
+  }
+  if (wrong.length > 0) {
+    throw conflict(`The hike of ${wrong[0].name} may not have been saved. Check cell ${wrong[0].cell} of the Settings tab, then try again.`);
+  }
 }
 
 export type SettingsUpdate = {
@@ -528,9 +612,10 @@ export async function updateSettings(
       {
         tab: SETTINGS_TAB,
         a1: `F${row}:G${row}`,
-        values: [[update.cycleLength ?? "", update.hikePercent]],
+        values: [[update.cycleLength ?? "", found.percentHike ? update.hikePercent / 100 : update.hikePercent]],
       },
     ];
   });
   await gateway.updateValues(writes.flat());
+  await settleHikes(gateway, updates);
 }

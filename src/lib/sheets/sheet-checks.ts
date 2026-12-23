@@ -17,11 +17,13 @@ import {
   LOG_TAB,
   logHeaderUpgrade,
   LOG_HEADERS,
+  oddHikes,
   parseSettings,
   SETTINGS_RANGE,
   SETTINGS_TAB,
   settingsIsEmpty,
   settingsMissing,
+  withPercentHikes,
 } from "./settings-store";
 import { parseTenancyLog, TENANCY_LOG_RANGE, TENANCY_LOG_TAB, tenancyLogHeaderProblem } from "./tenancy-log-store";
 import { parseTenancies, TENANTS_RANGE, TENANTS_TAB } from "./tenants-store";
@@ -29,7 +31,8 @@ import { parseTenancies, TENANTS_RANGE, TENANTS_TAB } from "./tenants-store";
 /**
  * A read-only look at the owner's Sheet, for the Set up page and Diagnostics: one check for each part of the connection
  * (what was found, what to do about it) and a few counts and times. It reads three times (the tab list, ONE read of the
- * tabs that are there, ONE read of the last month's row and the row under it) and never writes, never creates a tab and
+ * tabs that are there, ONE read of the last month's row and the row under it; and one of what the hike cells show, only when a hike
+ * is 1 or less) and never writes, never creates a tab and
  * never runs the app's own tab check. Nothing it returns holds a person's name, a phone number or an amount: only counts,
  * times, tab titles and header texts, and the words of the Sheet's own error messages.
  */
@@ -287,6 +290,8 @@ export async function checkSheet(
     try {
       const answers = await gateway.getManyValues(wanted, "UNFORMATTED_VALUE");
       wanted.forEach(({ tab }, index) => grids.set(tab, answers[index] ?? []));
+      const settings = grids.get(SETTINGS_TAB);
+      if (settings !== undefined) grids.set(SETTINGS_TAB, await withPercentHikes(gateway, settings));
     } catch (error) {
       return connectionFailed(error, facts);
     }
@@ -628,9 +633,17 @@ export async function checkSheet(
 
   // Step 6 follows the Settings tab.
   const reminder = "Check each portion's payments per cycle and hike before the first payment.";
+  const odd = settingsGrid === undefined ? [] : oddHikes(settingsGrid);
   checks.push(
     settingsCheck.status === "ok" || settingsCheck.status === "warn"
-      ? make("portion-settings", "ok", reminder)
+      ? odd.length === 0
+        ? make("portion-settings", "ok", reminder)
+        : make(
+            "portion-settings",
+            "warn",
+            `The ${odd.length === 1 ? "hike in cell" : "hikes in cells"} ${namedList(odd.map(({ cell, hike }) => `${cell} (${hike}%)`))} ${odd.length === 1 ? "looks" : "look"} wrong. A hike is usually from 1% to 100%.`,
+            "Type it as a plain number, such as 5 for 5%.",
+          )
       : settingsCheck.status === "todo"
         ? make("portion-settings", "todo", reminder)
         : make("portion-settings", "skip", WAITING),

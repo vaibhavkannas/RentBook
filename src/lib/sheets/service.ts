@@ -38,6 +38,7 @@ import {
   SETTINGS_TAB,
   updateSettings,
   type SettingsUpdate,
+  withPercentHikes,
 } from "./settings-store";
 import { createSnapshotCache, type SnapshotCache } from "./snapshot-cache";
 import { loadTenancyLog, type TenancyLogRead } from "./tenancy-log-read";
@@ -109,7 +110,7 @@ export async function loadSnapshot(ctx: SheetsContext): Promise<Snapshot> {
     ],
     "UNFORMATTED_VALUE",
   );
-  const portions = parseSettings(settings);
+  const portions = parseSettings(await withPercentHikes(ctx.gateway, settings));
   return { portions, ...parseSchedule(schedule, portions, ctx.totalHeader), ...parseTenanciesOrProblem(tenants) };
 }
 

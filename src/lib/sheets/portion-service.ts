@@ -20,7 +20,7 @@ import {
   type PlanInput,
 } from "./portion-plan";
 import { invalidateCaches, loadSnapshot, type SheetsContext, type Snapshot } from "./service";
-import { ACTIVE_COLUMN, readSettings, SETTINGS_TAB } from "./settings-store";
+import { ACTIVE_COLUMN, readSettings, SETTINGS_TAB, settleHikes } from "./settings-store";
 import { withWriteLock } from "./write-lock";
 
 /**
@@ -180,6 +180,7 @@ export async function addPortion(ctx: SheetsContext, input: NewPortion): Promise
     if (!(await holdsWritten(ctx, plan.settingsWrites))) {
       throw conflict(`The new portion may not have been saved. Check row ${plan.settingsRow} of your Settings tab, then try again.`);
     }
+    await settleHikes(ctx.gateway, [{ id: plan.id, hikePercent: request.hikePercent }]);
 
     return {
       portion: {
@@ -293,6 +294,8 @@ export async function reorderPortions(ctx: SheetsContext, input: { ids: string[]
     if (!(await holdsWritten(ctx, writes))) {
       throw conflict("The new order may not have been saved fully. Open the Settings tab and check the order (File > Version history can restore it).");
     }
+    // The rows moved and the formats of their cells did not, so a small hike may now sit in a cell that shows percents.
+    await settleHikes(ctx.gateway, snapshot.portions);
     return { portions: await readSettings(ctx.gateway) };
   });
 }
