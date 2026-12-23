@@ -3,11 +3,13 @@ import {
   ADVANCE_STATUSES,
   currentTenancy,
   isAdvanceStatus,
+  isWithdrawn,
   MAX_RUPEES,
   newTenancyId,
   pastTenancies,
   sameTenantName,
   summarize,
+  withdrawnMoveOut,
   validateTenancyFields,
   validateTenantName,
   type Tenancy,
@@ -317,5 +319,20 @@ describe("validateTenantName", () => {
 
   it("keeps names in other scripts", () => {
     expect(validateTenantName("राजेश कुमार")).toBe("राजेश कुमार");
+  });
+});
+
+describe("a tenancy that never began (its New tenant was undone)", () => {
+  it("is closed on the day before its move-in, over a month and a year", () => {
+    expect(withdrawnMoveOut("2026-11-05")).toBe("2026-11-04");
+    expect(withdrawnMoveOut("2027-01-01")).toBe("2026-12-31");
+  });
+
+  it("is told by exactly that pair of real days, never by a stay of one day or a date typed wrong", () => {
+    const is = (moveIn: string, moveOut: string) => isWithdrawn({ moveIn, moveOut });
+    expect(is("2026-11-01", "2026-10-31")).toBe(true);
+    for (const moveOut of ["", "2026-11-01", "2026-11-02", "2026-10-30", "soon"]) expect(is("2026-11-01", moveOut), moveOut).toBe(false);
+    for (const moveIn of ["", "soon", "2026-02-30"]) expect(is(moveIn, "2026-10-31"), moveIn).toBe(false);
+    expect(is("0001-01-01", "0000-12-31")).toBe(false);
   });
 });

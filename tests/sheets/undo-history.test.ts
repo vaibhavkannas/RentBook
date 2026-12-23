@@ -168,9 +168,10 @@ describe("an undo that opens nothing", () => {
     expect(result).not.toHaveProperty("historyWritten");
     expect(logged(fake)).toEqual([]);
 
-    // a New tenant with details: the portion has an open tenancy again, so nothing is opened
+    // details added after the New tenant: the portion has an open tenancy that the undo does not touch, so nothing is opened
     await saveAsha(ctx);
-    await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000, tenancy: { moveIn: "2026-10-01" } });
+    await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000 });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Hari", fields: { moveIn: "2026-10-01" } }, stamp());
     const before = logged(fake).length;
     const second = await undoHari(ctx);
     expect(second).not.toHaveProperty("historyWritten");

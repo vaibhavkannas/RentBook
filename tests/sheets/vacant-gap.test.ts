@@ -104,12 +104,11 @@ describe("the empty months before the next tenant starts", () => {
     expect(snapshotOf(fake)).toEqual(before);
   });
 
-  it("stay vacant when the New tenant is undone, which leaves the details open", async () => {
+  it("stay vacant when the New tenant is undone, and so does the month it was for", async () => {
     const { ctx } = await emptySinceSeptember();
     const logged = await startInDecember(ctx, "Zara", "2026-12-01");
     await undoPayment(ctx, { month: DEC, portionId: "p1", expected: logged.entry }, on("2026-12-02"));
-    // the details still say Zara is there from December
-    expect(await figures(ctx)).toMatchObject({ cards: ["vacant", "vacant", "pending"], octoberDue: 27435 });
+    expect(await figures(ctx)).toMatchObject({ cards: ["vacant", "vacant", "vacant"], octoberDue: 27435, yearDue: 5450 + 5450, overdue: [] });
   });
 
   it("have no card for a switched-off portion, which is still not switched off while a tenancy is to start", async () => {

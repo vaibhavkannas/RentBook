@@ -40,8 +40,15 @@ import {
 } from "./settings-store";
 import { createSnapshotCache, type SnapshotCache } from "./snapshot-cache";
 import { loadTenancyLog, type TenancyLogRead } from "./tenancy-log-read";
-import { recordTenancyHistory, type HistoryOutcome } from "./tenancy-log-store";
-import { checkNewTenancy, recordNewTenant, reopenClosedByRequest, type ClosingRequest } from "./tenancy-writes";
+import {
+  parseTenancyLog,
+  recordTenancyHistory,
+  TENANCY_LOG_RANGE,
+  TENANCY_LOG_TAB,
+  type HistoryOutcome,
+  type TenancyLogItem,
+} from "./tenancy-log-store";
+import { checkNewTenancy, recordNewTenant, takeBackNewTenant, type NewTenantRequest } from "./tenancy-writes";
 import { parseTenancies, readTenancies, TENANTS_RANGE, TENANTS_TAB } from "./tenants-store";
 import { withWriteLock } from "./write-lock";
 
@@ -672,19 +679,15 @@ async function undoPaymentUnchecked(
 }
 
 /**
- * The Payments Log rows that may have made this entry as a first payment: a "Logged" or an "Edited" row (a New tenant
- * confirmed with Replace is logged as Edited, and so is an edit of the amount) for the month, portion, tenant and payment 1,
- * newest first. Each gives the moment and person of the request, and the date received. Empty when the log has none (the
- * rows never saved, or the portion was renamed since).
+ * The Payments Log rows that may have made this entry as a first payment: every "Logged" or "Edited" row (a New tenant confirmed
+ * with Replace is logged as Edited, and so is an edit of the amount) for the month, the portion and payment 1, newest first. They
+ * can name different tenants: a New tenant entered over another one of the same month made the entry too, and the undo clears it
+ * all. Each gives the moment and person of the request, the tenant and the date received. Empty when the log has none (the rows
+ * never saved, or the portion was renamed since).
  */
-async function loggedRequestsOf(
-  ctx: SheetsContext,
-  portion: PortionConfig,
-  month: YearMonth,
-  entry: PortionEntry,
-): Promise<ClosingRequest[]> {
+async function loggedRequestsOf(ctx: SheetsContext, portion: PortionConfig, month: YearMonth): Promise<NewTenantRequest[]> {
   const rows = await ctx.gateway.getValues(LOG_TAB, "A1:I", "UNFORMATTED_VALUE");
-  const found: ClosingRequest[] = [];
+  const found: NewTenantRequest[] = [];
   for (let index = rows.length - 1; index > 0; index--) {
     const row = rows[index];
     const action = text(row[8]);
@@ -692,28 +695,37 @@ async function loggedRequestsOf(
       (action === "Logged" || action === "Edited") &&
       text(row[1]) === ymKey(month) &&
       text(row[2]) === portion.name &&
-      text(row[3]) === entry.tenant &&
-      row[5] === entry.count
+      row[5] === 1
     ) {
-      found.push({ savedAt: text(row[0]), loggedBy: text(row[7]), dateReceived: text(row[6]) });
+      found.push({ savedAt: text(row[0]), loggedBy: text(row[7]), tenant: text(row[3]), dateReceived: text(row[6]) });
     }
   }
   return found;
 }
 
+/** The Tenancy Log's rows for an undo that has to look there, or none when it cannot be used: the undo goes on without it. */
+async function tenancyLogForUndo(ctx: SheetsContext): Promise<TenancyLogItem[]> {
+  try {
+    const { items, problem } = parseTenancyLog(await ctx.gateway.getValues(TENANCY_LOG_TAB, TENANCY_LOG_RANGE, "UNFORMATTED_VALUE"));
+    if (problem === undefined) return items;
+    logEvent("warn", "tenancy-reopen-log-unread", { message: "The Tenancy Log's headers are wrong, so an undo could not look there for what a New tenant wrote" });
+  } catch (error) {
+    logEvent("warn", "tenancy-reopen-log-unread", errorLogFields(error, "The Tenancy Log could not be read, so an undo could not look there for what a New tenant wrote"));
+  }
+  return [];
+}
+
 /**
- * A New tenant closes the portion's open tenancy on the day the rent was received. Undoing that first payment must take it
- * back, or the closed row would read as a move-out nobody recorded and the earlier tenant's rent would disappear from the
- * months after. Only a payment 1 can have been a New tenant, and only a portion with a closed tenancy can have had one
- * closed, so an ordinary undo reads and writes nothing more. The closed rows are found by the stamp and date of the requests
- * that may have made this entry (see closedByRequest) and opened again. It runs after the Undone row of the Payments Log is
- * added, and the Schedule is already undone, so a failure here is logged and the undo still stands, as a failed tenancy write
- * after a payment does.
+ * A New tenant closes the portion's open tenancy, and adds one of its own when details were typed. Undoing that first payment
+ * must take both back, or the closed row would read as a move-out nobody recorded and hide the earlier tenant's rent, and the
+ * added row would read as a tenant who lives there and make the empty months due (see takeBackNewTenant). Only a payment 1 can
+ * have been a New tenant, and only a portion with a tenancy can have had one written, so an ordinary undo reads and writes
+ * nothing more. It runs after the Undone row of the Payments Log is added, and the Schedule is already undone, so a failure here
+ * is logged and the undo still stands, as a failed tenancy write after a payment does.
  *
- * The Tenancy Log recorded each closing, so each tenancy that is opened again is recorded too: an Edited row for its Move-out
- * date (the day it had, then nothing), by the person who undid, all in one append after the write to the Tenants tab. It is
- * bounded and never fails or undoes the undo (see recordTenancyHistory). The answer is the history's outcome, or nothing
- * when no tenancy was opened.
+ * The Tenancy Log recorded the adding and the closing, so each row that is changed back is recorded too: an Edited row for its
+ * Move-out date, by the person who undid, all in one append after the write to the Tenants tab. It is bounded and never fails or
+ * undoes the undo (see recordTenancyHistory). The answer is the history's outcome, or nothing when no tenancy was changed.
  */
 async function reopenAfterUndo(
   ctx: SheetsContext,
@@ -723,32 +735,32 @@ async function reopenAfterUndo(
   removed: PortionEntry,
   options: LogPaymentOptions,
 ): Promise<HistoryOutcome | null> {
-  if (removed.count !== 1 || !loaded.tenancies.some((t) => t.portionId === portion.id && t.moveOut !== "")) return null;
+  if (removed.count !== 1 || !loaded.tenancies.some((t) => t.portionId === portion.id)) return null;
   try {
-    const requests = await loggedRequestsOf(ctx, portion, month, removed);
+    const requests = await loggedRequestsOf(ctx, portion, month);
     if (requests.length === 0) return null;
-    // Read the Tenants tab again right before writing to it: the rows to open are found where they are now.
+    // Read the Tenants tab again right before writing to it: the rows to change are found where they are now.
     const tenancies = await readTenancies(ctx.gateway);
-    const result = await reopenClosedByRequest(
+    const { done, notConfirmed } = await takeBackNewTenant(
       ctx.gateway,
       tenancies,
-      { portionId: portion.id, requests },
+      { portionId: portion.id, requests, readLog: () => tenancyLogForUndo(ctx) },
       { now: options.now, updatedBy: options.loggedBy },
     );
-    if (result.notConfirmed > 0) {
+    if (notConfirmed > 0) {
       logEvent("warn", "tenancy-reopen-not-confirmed", {
-        message: `The payment was undone and ${result.notConfirmed} tenancy row(s) were written to be opened again, but a read back did not show it`,
+        message: `The payment was undone and ${notConfirmed} tenancy row(s) were written to be opened again or withdrawn, but a read back did not show it`,
       });
     }
-    if (result.opened.length === 0) return null;
+    if (done.length === 0) return null;
     const stamp = { now: options.now, changedBy: options.loggedBy };
     return await recordTenancyHistory(
       ctx.gateway,
-      () => result.opened.flatMap((tenancy) => tenancyLogRows({ kind: "edited", before: tenancy, after: { ...tenancy, moveOut: "" } }, stamp)),
+      () => done.flatMap(({ tenancy, moveOut }) => tenancyLogRows({ kind: "edited", before: tenancy, after: { ...tenancy, moveOut } }, stamp)),
       options.retryDelayMs ?? 400,
     );
   } catch (error) {
-    logEvent("error", "tenancy-reopen-failed", errorLogFields(error, "The payment was undone, but the tenancy it closed was not opened again"));
+    logEvent("error", "tenancy-reopen-failed", errorLogFields(error, "The payment was undone, but what it did to the Tenants tab was not taken back"));
     return null;
   }
 }

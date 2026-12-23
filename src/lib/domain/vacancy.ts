@@ -1,4 +1,4 @@
-import { pastTenancies, sameTenantName, type Tenancy } from "./tenancy";
+import { isWithdrawn, pastTenancies, sameTenantName, type Tenancy } from "./tenancy";
 import type { PortionEntry, ScheduleRow, Vacancy, YearMonth } from "./types";
 import { addMonths, compareYm, isValidIsoDay, ymKey } from "./year-month";
 
@@ -70,7 +70,8 @@ const startsAfter = (t: Tenancy, month?: YearMonth): boolean =>
  * - no past tenancy of the portion for that tenant name has a move-out that is a real day ("soon" says nothing), or
  * - rent was logged in a month after the one the tenant moved out in: the Sheet says they stayed.
  * A stay that starts after `before` says nothing of that month: a tenant who comes back later and leaves again still left the
- * first time. (A move-out typed before its own move-in is not such a stay; it is read by its move-out.)
+ * first time. (A move-out typed before its own move-in is not such a stay; it is read by its move-out.) A tenancy that never began
+ * (its New tenant was undone, see `isWithdrawn`) says nothing at all: the tenant it names neither came nor left.
  */
 function leaver(
   rows: ScheduleRow[],
@@ -84,6 +85,7 @@ function leaver(
   const left = pastTenancies(tenancies, portionId).find(
     (t) =>
       isValidIsoDay(t.moveOut) &&
+      !isWithdrawn(t) &&
       sameTenantName(t.tenant, last.entry.tenant) &&
       !(startsAfter(t, before) && t.moveOut >= t.moveIn),
   );

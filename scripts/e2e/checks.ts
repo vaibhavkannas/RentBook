@@ -828,6 +828,38 @@ const vacant: Check = {
   },
 };
 
+// A New tenant with a detail on a vacant portion, undone: vacant again, and nobody owes the month.
+const undoNewTenant: Check = {
+  name: "undo-new-tenant",
+  needs: ["vacant"],
+  async run(run) {
+    const { key } = months(run);
+    const { page } = await run.actor("owner");
+    await open(run, page, "/");
+    const since = `Vacant since ${formatDay(firstDayOf({ year: Number(key.slice(0, 4)), month: Number(key.slice(5)) }))}.`;
+    await expand(page, P5);
+    await tap(card(page, P5).getByRole("button", { name: "Add tenant" }), `Add tenant on ${P5}`);
+    const sheet = dialog(page);
+    await type(sheet.getByLabel("Tenant name"), "Farid", "the tenant's name");
+    await type(sheet.getByLabel("Amount received (₹)"), "6000", "the amount");
+    await tap(sheet.getByText("Tenancy details (optional)"), "Tenancy details");
+    await type(sheet.getByLabel("Phone"), "999", "the phone");
+    await tap(sheet.getByRole("button", { name: "Save to Sheet" }), "Save to Sheet");
+    await toast(page, newTenantToastText(P5, "Farid", 6000));
+    await expand(page, P5);
+    await tap(card(page, P5).getByRole("button", { name: "Undo", exact: true }), `Undo on ${P5}`);
+    await tap(dialog(page).getByRole("button", { name: "Undo payment", exact: true }), "Undo payment");
+    await toast(page, undoToastText(P5));
+    await see(card(page, P5).getByText(since), `"${since}" on ${P5} again`);
+    await page.reload();
+    await ready(page);
+    await see(card(page, P5).getByText(since), `${P5} vacant after a reload`);
+    await open(run, page, "/tenants/p5");
+    await see(page.getByText("Did not move in (New tenant undone)", { exact: true }), "Farid as not moved in");
+    await see(page.getByText("Farid did not move in: the New tenant was undone.", { exact: true }), "the undo in the History");
+  },
+};
+
 // 12 and 13. Tenant details, and a move-out
 
 const editTenancy: Check = {
@@ -908,7 +940,7 @@ const activityFilters: Check = {
       return texts.length > 0 && texts.every((entryText) => entryText.includes("Undid") && entryText.includes(P2));
     });
     // A portion with no undone entry leaves nothing, and Show everything resets both choices.
-    await tap(group("Portion").getByRole("link", { name: P5, exact: true }), `the ${P5} chip`);
+    await tap(group("Portion").getByRole("link", { name: P4, exact: true }), `the ${P4} chip`);
     await see(page.getByText("No entries match these filters"), "the empty result");
     await tap(page.getByRole("link", { name: "Show everything" }), "Show everything");
     await arrive(page, "the plain Activity address", (url) => isPlainActivityAddress(url, key));
@@ -1002,6 +1034,7 @@ export const CHECKS: readonly Check[] = [
   duplicateReplace,
   newTenant,
   vacant,
+  undoNewTenant,
   editTenancy,
   moveOut,
   activityFilters,

@@ -293,19 +293,19 @@ export async function closeTenancyRow(
 }
 
 /**
- * Opens a closed tenancy again by writing only its Move-out date (blank), Updated by and Updated at cells (columns M to O),
- * with one call, like `closeTenancyRow`. Every other cell of the row is left exactly as it is in the Sheet.
+ * Writes the Move-out date ("" opens the tenancy again), Updated by and Updated at cells (columns M to O) of several rows with
+ * ONE call, so all of them change or none does. Every other cell of the rows is left exactly as it is, like `closeTenancyRow`.
  */
-export async function reopenTenancyRow(
+export async function writeMoveOutDates(
   gateway: SheetsGateway,
-  rowNumber: number,
-  reopen: { updatedBy: string; updatedAt: string },
+  rows: readonly { rowNumber: number; moveOut: string }[],
+  stamp: { updatedBy: string; updatedAt: string },
 ): Promise<void> {
-  await gateway.updateValues([
-    {
+  await gateway.updateValues(
+    rows.map(({ rowNumber, moveOut }) => ({
       tab: TENANTS_TAB,
       a1: `${MOVE_OUT_COLUMN}${rowNumber}:${LAST_COLUMN}${rowNumber}`,
-      values: [["", reopen.updatedBy, reopen.updatedAt]],
-    },
-  ]);
+      values: [[moveOut, stamp.updatedBy, stamp.updatedAt]],
+    })),
+  );
 }

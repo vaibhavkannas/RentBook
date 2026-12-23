@@ -1,3 +1,4 @@
+import { isWithdrawn } from "@/lib/domain/tenancy";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import LoadProblem from "@/components/LoadProblem";
@@ -165,7 +166,8 @@ export default async function TenantsPage({
     : noCurrentTenancyNote({
         scheduleTenant,
         mismatched,
-        lastPast: past[0],
+        // a New tenant that was undone never moved in, so never moved out
+        lastPast: past.find((tenancy) => !isWithdrawn(tenancy)),
         // a move-out dated after today has not left the portion vacant yet
         vacant: Boolean(vacantSince) && vacantSince! <= today,
         today,

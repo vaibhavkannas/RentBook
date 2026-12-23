@@ -138,6 +138,20 @@ describe("occupancyFor", () => {
     expect(occupancyFor(rows, [movedOut("2026-10-20")], "p1", DEC)).toEqual({ state: "occupied" });
   });
 
+  it("reads nothing from a tenancy that never began: neither a move-out nor a stay", () => {
+    const never = (moveIn: string, moveOut: string) => tenancy({ rowNumber: 3, id: "t-2", moveIn, moveOut });
+    // the same name as the tenant who is there: she did not leave
+    expect(occupancyFor(ASHA_PAID_OCT, [never("2026-11-01", "2026-10-31")], "p1", NOV)).toEqual({ state: "occupied" });
+    // and it does not hide or move the day she did
+    const tenancies = [movedOut("2026-10-20"), never("2026-12-01", "2026-11-30")];
+    for (const month of [NOV, DEC]) {
+      expect(occupancyFor(ASHA_PAID_OCT, tenancies, "p1", month)).toEqual({ state: "vacant", since: "2026-10-20", previousTenant: "Asha" });
+    }
+    expect(vacancyOf(ASHA_PAID_OCT, tenancies, "p1")).toEqual({ since: "2026-10-20", previousTenant: "Asha" });
+    // a stay of one day is a real one
+    expect(occupancyFor(ASHA_PAID_OCT, [never("2026-10-31", "2026-10-31")], "p1", NOV)).toMatchObject({ state: "vacant" });
+  });
+
   describe("a later tenancy that is open (no move-out)", () => {
     const JAN: YearMonth = { year: 2027, month: 1 };
     const LEFT = movedOut("2026-10-20", { rowNumber: 2 });

@@ -1,6 +1,7 @@
 import { validation } from "@/lib/errors";
 import { wholeRupeesMessage } from "@/lib/format";
 import { cleanText, MAX_NAME_LENGTH, requireDay } from "./input-rules";
+import { addDays, isValidIsoDay } from "./year-month";
 
 /** What became of a tenant's advance. */
 export const ADVANCE_STATUSES = ["Held", "Refunded", "Adjusted"] as const;
@@ -63,6 +64,18 @@ export function currentTenancy(all: Tenancy[], portionId: string): Tenancy | nul
     if (candidate.portionId === portionId && candidate.moveOut === "") return candidate;
   }
   return null;
+}
+
+/**
+ * The Move-out date of a tenancy that never began: the New tenant that added it was undone. No row is ever deleted, so the row
+ * is closed on the day before its own move-in. No other write can give that pair of days (a move-out is never before the
+ * move-in), so `isWithdrawn` tells it from a tenant who moved in and left, even on the same day.
+ */
+export const withdrawnMoveOut = (moveIn: string): string => addDays(moveIn, -1);
+
+/** Whether the tenancy never began (see `withdrawnMoveOut`): it says nothing of who lived there, or who left. */
+export function isWithdrawn(t: Pick<Tenancy, "moveIn" | "moveOut">): boolean {
+  return isValidIsoDay(t.moveIn) && isValidIsoDay(t.moveOut) && t.moveOut < t.moveIn && t.moveOut === withdrawnMoveOut(t.moveIn);
 }
 
 /** Closed tenancies of the portion, newest move-out first; equal dates put the higher row first. */

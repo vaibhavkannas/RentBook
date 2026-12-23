@@ -1,4 +1,4 @@
-import { sameTenantName, type Tenancy } from "@/lib/domain/tenancy";
+import { isWithdrawn, sameTenantName, type Tenancy } from "@/lib/domain/tenancy";
 import { formatDay, formatRupees, formatSavedAt } from "@/lib/format";
 
 /** The words the tenant details page shows about a tenancy, kept here so they can be tested. */
@@ -13,8 +13,12 @@ export function advanceSummary(t: Pick<Tenancy, "advance" | "advanceStatus" | "a
   return parts.join(" · ");
 }
 
-/** "15 Jan 2026 to 30 Sep 2026", or "From 15 Jan 2026" while the tenancy is current. A missing day is a dash. */
+/**
+ * "15 Jan 2026 to 30 Sep 2026", or "From 15 Jan 2026" while the tenancy is current. A missing day is a dash. A tenancy whose New
+ * tenant was undone never began: its days (the second is before the first) are not shown.
+ */
 export function tenancyPeriod(moveIn: string, moveOut: string): string {
+  if (isWithdrawn({ moveIn: moveIn.trim(), moveOut: moveOut.trim() })) return "Did not move in (New tenant undone)";
   const from = moveIn.trim() === "" ? "—" : formatDay(moveIn.trim());
   const to = moveOut.trim();
   return to === "" ? `From ${from}` : `${from} to ${formatDay(to)}`;

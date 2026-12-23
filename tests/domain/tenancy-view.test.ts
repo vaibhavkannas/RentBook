@@ -273,6 +273,14 @@ describe("noCurrentTenancyNote for a move-out dated after today", () => {
   });
 });
 
+describe("tenancyPeriod of a tenancy whose New tenant was undone", () => {
+  it("says they did not move in, only for the day before the move-in", () => {
+    expect(tenancyPeriod("2026-11-01", "2026-10-31")).toBe("Did not move in (New tenant undone)");
+    expect(tenancyPeriod("2026-11-01", "2026-11-01")).toBe("1 Nov 2026 to 1 Nov 2026");
+    expect(tenancyPeriod("2026-11-01", "2026-10-30")).toBe("1 Nov 2026 to 30 Oct 2026");
+  });
+});
+
 describe("tenancyPeriod for a move-out recorded without details", () => {
   it("shows a dash for the move-in day it does not have", () => {
     expect(tenancyPeriod("", "2026-10-20")).toBe("— to 20 Oct 2026");

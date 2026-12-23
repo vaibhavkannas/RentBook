@@ -454,6 +454,15 @@ describe("the tenant details page: moving out and vacancy", () => {
         expect(html).not.toContain("stops showing as Vacant");
       });
 
+      it("lists a tenancy whose New tenant was undone as not moved in, and reads the note from the one before it", async () => {
+        const never = { ...LEFT, rowNumber: 9, id: "t-never", moveIn: "2026-10-16", moveOut: "2026-10-15" };
+        mocks.getPortionTenants.mockResolvedValue(data({ current: null, past: [never, { ...LEFT, moveOut: "2026-09-20" }], vacantSince: "2026-09-20" }));
+        const html = await render();
+        expect(html).toContain("Did not move in (New tenant undone)");
+        expect(html).toContain("Asha moved out on 20 Sep 2026.");
+        expect(html).not.toContain("15 Oct 2026");
+      });
+
       it("keeps the past tense and the vacancy sentence in the note from the day itself", async () => {
         mocks.getPortionTenants.mockResolvedValue(data({ current: null, past: [{ ...LEFT, moveOut: "2026-10-17" }], vacantSince: "2026-10-17" }));
         const html = await render();
