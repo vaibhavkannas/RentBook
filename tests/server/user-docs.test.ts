@@ -7,7 +7,7 @@ import { OVERDUE_GRACE_DAYS, RENT_DUE_DAY } from "@/lib/domain/rent-due";
 import { ACTIVITY_SHOWN_LIMIT } from "@/lib/activity-view";
 import { CONNECTION_NEEDS_ATTENTION, crossOriginRequest, PAGE_OUT_OF_DATE_MESSAGE, rateLimited, tabMissing, UNREADABLE_REQUEST_MESSAGE, unavailable } from "@/lib/errors";
 import { HISTORY_NOT_SAVED } from "@/lib/history-retry";
-import { LATER_ENTRY_REASON } from "@/lib/domain/month-view";
+import { LATER_ENTRY_LOG_REASON, LATER_ENTRY_REASON } from "@/lib/domain/month-view";
 import {
   LOG_RETRY_FAILED_MESSAGE,
   LOG_RETRY_UNCONFIRMED_MESSAGE,
@@ -29,6 +29,7 @@ import {
 } from "@/lib/request-copy";
 import { isSessionCurrent } from "@/lib/server/session-policy";
 import { translateGoogleError } from "@/lib/sheets/google-errors";
+import { UNCONFIRMED_SAVE_MESSAGE, UNCONFIRMED_UNDO_MESSAGE } from "@/lib/sheets/service";
 import { TENANCY_CONFLICT_MESSAGE } from "@/lib/tenancy-response";
 import { UNDO_CONFLICT_MESSAGE } from "@/lib/undo-copy";
 
@@ -132,6 +133,8 @@ describe("TROUBLESHOOTING.md: the messages it quotes", () => {
       ["no answer", TIMEOUT_MESSAGE],
       ["a payment without confirmation", PAYMENT_NO_CONFIRMATION],
       ["an undo without confirmation", UNDO_NO_CONFIRMATION],
+      ["a payment Google did not confirm", UNCONFIRMED_SAVE_MESSAGE],
+      ["an undo Google did not confirm", UNCONFIRMED_UNDO_MESSAGE],
       ["a portion change without confirmation", PORTION_NO_CONFIRMATION],
       ["Prepare my Sheet without confirmation", PREPARE_NO_CONFIRMATION],
       ["settings without an answer", SETTINGS_NO_CONFIRMATION],
@@ -140,6 +143,7 @@ describe("TROUBLESHOOTING.md: the messages it quotes", () => {
       ["a tenancy conflict", TENANCY_CONFLICT_MESSAGE],
       ["an undo conflict", UNDO_CONFLICT_MESSAGE],
       ["a later entry", LATER_ENTRY_REASON],
+      ["a skipped month logged late", LATER_ENTRY_LOG_REASON],
       ["a history that did not save", HISTORY_NOT_SAVED],
       ["tenancy details that did not save", TENANCY_NOT_SAVED_MESSAGE],
       ["a failed log retry", LOG_RETRY_FAILED_MESSAGE],
@@ -161,6 +165,10 @@ describe("TROUBLESHOOTING.md: the messages it quotes", () => {
       // a message that carries a changing part is quoted with a placeholder in its place: compare up to it
       const wanted = sentence.replace(/ \(The caller does not have permission\)/, "{ (details)}");
       expect(lines.some((line) => first(line) === wanted), `"${wanted}" is quoted`).toBe(true);
+    });
+
+    it("quotes both refusals about later months in full: they begin with the same sentence", () => {
+      for (const message of [LATER_ENTRY_REASON, LATER_ENTRY_LOG_REASON]) expect(trouble).toContain(`> "${message}"`);
     });
 
     it("says the wait a request is given in seconds, as the code has it", () => {

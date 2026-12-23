@@ -74,6 +74,11 @@ export type PortionCard = {
   /** For a paid card that cannot be undone, the reason. Null otherwise. */
   undoBlockedReason: string | null;
   /**
+   * For a pending card whose month cannot be logged, because the same tenant already has a payment in a later month, what to do.
+   * Absent on every other card.
+   */
+  logBlockedReason?: string;
+  /**
    * The portion's current tenancy, when its tenant name matches the tenant this card shows.
    * Null when there are no details yet, or the details are for a different tenant name.
    */

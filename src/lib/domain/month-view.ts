@@ -60,6 +60,36 @@ export function hasLaterEntry(
   return rows.some((row) => compareYm(row.month, month) > 0 && row.entries.get(portionId));
 }
 
+export const LATER_ENTRY_LOG_REASON =
+  "Later months have entries for this portion. Undo those first, newest first, then log this month and log them again.";
+
+/** The portion's nearest entry after `month` (a month's lower row wins), or null. */
+export function findNextEntry(rows: ScheduleRow[], portionId: string, month: YearMonth): PortionEntry | null {
+  let nearest: { row: ScheduleRow; entry: PortionEntry } | null = null;
+  for (const row of rows) {
+    const entry = row.entries.get(portionId);
+    if (!entry || compareYm(row.month, month) <= 0) continue;
+    const order = nearest ? compareYm(row.month, nearest.row.month) : -1;
+    if (!nearest || order < 0 || (order === 0 && row.rowNumber > nearest.row.rowNumber)) nearest = { row, entry };
+  }
+  return nearest?.entry ?? null;
+}
+
+/**
+ * True when the portion's nearest entry after `month` is by `tenant`. That entry already has the payment
+ * number that comes after the entry before `month`, so a payment logged in between would repeat it. An entry of someone else in
+ * between means the counts do not meet: a new tenant starts again at 1.
+ */
+export function hasLaterEntryOfTenant(
+  rows: ScheduleRow[],
+  portionId: string,
+  month: YearMonth,
+  tenant: string,
+): boolean {
+  const later = findNextEntry(rows, portionId, month);
+  return later !== null && sameTenantName(later.tenant, tenant);
+}
+
 /** The portion's entries from months strictly before `before`, newest month first, one per month (a month's lower row wins). */
 function entriesBefore(
   rows: ScheduleRow[],
@@ -199,6 +229,9 @@ export function deriveMonthView(
           ? summarize(current)
           : null,
       vacancy: null,
+      ...(!entry && next && hasLaterEntryOfTenant(rows, portion.id, month, next.tenant)
+        ? { logBlockedReason: LATER_ENTRY_LOG_REASON }
+        : {}),
       // Only on the card of a switched-off portion (which is let in this month, so it is never vacant above).
       ...(portion.inactive ? { inactive: true } : {}),
     };

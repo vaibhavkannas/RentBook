@@ -24,6 +24,7 @@ const STATUS: Record<AppError["code"], number> = {
   config: 500,
   "rate-limited": 429,
   unavailable: 503,
+  unconfirmed: 503,
 };
 
 /** How loudly an error is logged: what a person caused is info, what Google is doing is warn, what needs fixing is error. */
@@ -34,6 +35,7 @@ const LOG_LEVEL: Record<AppError["code"], LogLevel> = {
   conflict: "info",
   "rate-limited": "warn",
   unavailable: "warn",
+  unconfirmed: "warn",
   config: "error",
   "sheet-structure": "error",
 };

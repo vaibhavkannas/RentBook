@@ -81,6 +81,17 @@ describe("what a card looks like while its change is on the way", () => {
     expect(after.rentDifference).toBe(0);
   });
 
+  it("drops the reason a month cannot be logged once its card is paid or undone", () => {
+    const blocked = pending("p1", { logBlockedReason: "Later months have entries." });
+    const changes: Change[] = [
+      { kind: "log", portionId: "p1", amount: 5450 },
+      { kind: "new-tenant", portionId: "p1", tenant: "Dev", amount: 7000 },
+    ];
+    for (const change of changes) expect(applyChange(blocked, change).logBlockedReason).toBeUndefined();
+    const undone = applyChange({ ...paid("p1"), logBlockedReason: "Later months have entries." }, { kind: "undo", portionId: "p1" });
+    expect(undone.logBlockedReason).toBeUndefined();
+  });
+
   it("changes the amount of a paid card and keeps its tenant and count", () => {
     const after = applyChange(paid(), { kind: "edit", portionId: "p2", amount: 12000 });
     expect(after.status).toBe("paid");

@@ -43,7 +43,7 @@ vi.mock("@/lib/sheets/tenancy-service", async (importOriginal) => ({
   retryTenancyHistory,
 }));
 
-import { AppError, conflict, configError, rateLimited, unavailable, validation } from "@/lib/errors";
+import { AppError, conflict, configError, rateLimited, unavailable, unconfirmed, validation } from "@/lib/errors";
 import { captureLogs, loggedLines, type LogSpies } from "../support/logs";
 import type { TenancyLogRow } from "@/lib/domain/tenancy-log";
 import {
@@ -574,6 +574,15 @@ describe("POST /api/payments", () => {
     const res = await postPayment(paymentRequest());
     expect(res.status).toBe(409);
     expect((await res.json()).error.code).toBe("conflict");
+    expect(markWritten.mock.calls).toEqual([["member@example.com"]]);
+  });
+
+  it("says a payment nobody could confirm is unconfirmed, and marks the write time: it may be in the Sheet", async () => {
+    signedInAs("member@example.com");
+    logPayment.mockRejectedValueOnce(unconfirmed("It may or may not be in your Sheet."));
+    const res = await postPayment(paymentRequest());
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toEqual({ code: "unconfirmed", message: "It may or may not be in your Sheet." });
     expect(markWritten.mock.calls).toEqual([["member@example.com"]]);
   });
 

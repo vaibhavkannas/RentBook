@@ -137,11 +137,17 @@ The save may or may not have gone through. Do as it says: open another tab at th
 
 > "Couldn't confirm that the undo went through."
 
+> "Google didn't confirm the save, so it may or may not be in your Sheet. Tap another tab at the bottom of the screen and come back, then check before trying again."
+
+> "Google didn't confirm the undo, so the payment may or may not still be in your Sheet. Tap another tab at the bottom of the screen and come back, then check before trying again."
+
 > "Couldn't confirm that the change went through."
 
 > "Couldn't confirm that your Sheet was prepared."
 
 > "Couldn't reach the server. Try again."
+
+After one of the two that begin "Google didn't confirm", the Payments Log has no line for the change. If the card shows that it was made, add the line by hand.
 
 > "Something went wrong on our side. Try again."
 
@@ -214,6 +220,12 @@ Switch the portion on under **More**, **Portion settings**, in the Switched off 
 > "Later months have entries for this portion. Undo those first."
 
 A payment can be undone only while no later month has one. Undo the later ones first, newest first.
+
+> "Later months have entries for this portion. Undo those first, newest first, then log this month and log them again."
+
+A payment's number is one more than the payment before it, so a skipped month cannot be logged once the same tenant has a payment in a later month: two payments would have the same number and the hike would come late. Note the later amounts and dates, undo those payments, log the skipped month, then log them again.
+
+This is not asked for a month before the tenant's first entry when their numbers in your Schedule start past 1. Do not undo those: RentBook could not give the numbers back. Log the month with **Add tenant** or **New tenant** and it is saved as payment 1, with the later numbers left as they are. If it should have another number, type it in the Schedule.
 
 > "This payment just changed. Close this and look at the updated card."
 

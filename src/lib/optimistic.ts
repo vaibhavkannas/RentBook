@@ -28,6 +28,7 @@ export function applyChange(card: PortionCard, change: Change): PortionCard {
         rentReference: reference,
         rentDifference: change.amount - reference,
         undoBlockedReason: null,
+        logBlockedReason: undefined,
       };
     }
     case "edit": {
@@ -53,6 +54,7 @@ export function applyChange(card: PortionCard, change: Change): PortionCard {
         },
         rentDifference: null,
         undoBlockedReason: null,
+        logBlockedReason: undefined,
       };
     }
     case "new-tenant":
@@ -66,6 +68,7 @@ export function applyChange(card: PortionCard, change: Change): PortionCard {
         rentReference: null,
         rentDifference: null,
         undoBlockedReason: null,
+        logBlockedReason: undefined,
       };
   }
 }

@@ -14,6 +14,7 @@ import {
   sheetStructure,
   unauthorized,
   unavailable,
+  unconfirmed,
   unsupportedMediaType,
   validation,
 } from "@/lib/errors";
@@ -58,6 +59,7 @@ describe("handle", () => {
     [configError("setup"), 500, "config"],
     [rateLimited(), 429, "rate-limited"],
     [unavailable(), 503, "unavailable"],
+    [unconfirmed("It may or may not be saved."), 503, "unconfirmed"],
   ])("maps %s to status %i", async (error, status, code) => {
     const res = await handle(async () => {
       throw error;
@@ -171,6 +173,7 @@ describe("handle: the log and the request id", () => {
     [forbidden(), "info", "forbidden"],
     [rateLimited(), "warn", "rate-limited"],
     [unavailable(), "warn", "unavailable"],
+    [unconfirmed("It may or may not be saved."), "warn", "unconfirmed"],
     [configError("setup"), "error", "config"],
     [sheetStructure("moved"), "error", "sheet-structure"],
     [new Error("boom"), "error", "internal"],
