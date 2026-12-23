@@ -20,8 +20,9 @@ const ORIGIN = "https://rentbook.example.com";
 describe("monthParam", () => {
   it("is the month when it is a valid YYYY-MM, and null for anything else", () => {
     expect(monthParam("2026-10")).toBe("2026-10");
-    expect(monthParam("1999-01")).toBe("1999-01");
-    for (const bad of ["2026-13", "2026-00", "2026-1", "26-10", "2026-10-01", "", " 2026-10", "october", "2026/10"]) {
+    expect(monthParam("2000-01")).toBe("2000-01");
+    expect(monthParam("2100-12")).toBe("2100-12");
+    for (const bad of ["2026-13", "2026-00", "2026-1", "26-10", "2026-10-01", "", " 2026-10", "october", "2026/10", "0999-05", "1999-12", "2101-01", "9999-12"]) {
       expect(monthParam(bad), bad).toBeNull();
     }
     expect(monthParam(null)).toBeNull();

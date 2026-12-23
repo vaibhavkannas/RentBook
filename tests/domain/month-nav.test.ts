@@ -3,6 +3,7 @@ import {
   monthFromAddress,
   monthHref,
   monthPickerCells,
+  neighbourMonth,
   openMonth,
   sheetKey,
   shouldCloseOnBackdrop,
@@ -163,5 +164,29 @@ describe("monthFromAddress", () => {
     expect(monthFromAddress("?month=", "2026-10")).toBe("2026-10");
     expect(monthFromAddress("?month=2026-13", "2026-10")).toBe("2026-10");
     expect(monthFromAddress("?month=latest", "2026-10")).toBe("2026-10");
+  });
+
+  it("is the current month when the address names a year the app does not support", () => {
+    for (const key of ["0999-05", "1999-12", "2101-01", "9999-12"]) {
+      expect(monthFromAddress(`?month=${key}`, "2026-10"), key).toBe("2026-10");
+    }
+  });
+});
+
+describe("neighbourMonth", () => {
+  it("is the month before or after", () => {
+    expect(neighbourMonth("2026-10", 1)).toBe("2026-11");
+    expect(neighbourMonth("2026-01", -1)).toBe("2025-12");
+    expect(neighbourMonth("2100-11", 1)).toBe("2100-12");
+    expect(neighbourMonth("2000-02", -1)).toBe("2000-01");
+  });
+  it("is null past either end of the months the app supports, and for what is not a month", () => {
+    expect(neighbourMonth("2100-12", 1)).toBeNull();
+    expect(neighbourMonth("2000-01", -1)).toBeNull();
+    expect(neighbourMonth("abc", 1)).toBeNull();
+  });
+  it("still leads back from either end", () => {
+    expect(neighbourMonth("2100-12", -1)).toBe("2100-11");
+    expect(neighbourMonth("2000-01", 1)).toBe("2000-02");
   });
 });

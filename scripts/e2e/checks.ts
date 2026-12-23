@@ -447,6 +447,12 @@ const monthSwitch: Check = {
     await arrive(page, "the address of a month outside the window", onMonth(far));
     await see(title(page, formatMonthTitle({ year: Number(far.slice(0, 4)), month: 1 })), "the heading of the far month");
     if ((await pageRequests(page)) < 1) throw new Error("A month outside the window was shown without asking the server for it");
+    // A typed address in a year the app does not support shows this month, and the arrow stops at the last month it does.
+    await open(run, page, "/?month=0999-05");
+    await see(title(page, nowTitle), `the heading ${nowTitle}, for a month of the year 999`);
+    await open(run, page, "/?month=2100-12");
+    await see(title(page, "December 2100"), "the heading of the last month");
+    if (!(await page.evaluate<boolean>(`document.querySelector('button[aria-label="Next month"]').disabled`))) throw new Error("The next-month arrow is on at the last month");
   },
 };
 

@@ -46,12 +46,12 @@ describe("paymentBody", () => {
   });
 
   it("says in plain words that a month is not a month, and what to do", () => {
-    for (const month of ["Oct", "2026-13", "2026-1", "2026-10-05", ""]) {
+    for (const month of ["Oct", "2026-13", "2026-1", "2026-10-05", "", "0999-05", "1999-12", "2101-01"]) {
       expect(problem(paymentBody, { ...payment, month }), month).toBe(
         "month: That month isn't valid. Open it again from the month screen.",
       );
     }
-    expect(problem(paymentBody, { ...payment, month: "2026-12" })).toBeNull();
+    for (const month of ["2026-12", "2000-01", "2100-12"]) expect(problem(paymentBody, { ...payment, month }), month).toBeNull();
   });
 
   it("treats a date received that is far too long as not a real date, in the same words", () => {

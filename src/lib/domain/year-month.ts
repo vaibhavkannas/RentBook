@@ -12,14 +12,20 @@ const MS_PER_DAY = 86_400_000;
  */
 export const APP_TIME_ZONE = "Asia/Kolkata";
 
+/** The first and last year the app works with, for months and for dates alike. Anything else is a typing slip. */
+export const FIRST_YEAR = 2000;
+export const LAST_YEAR = 2100;
+
 export function ymKey(ym: YearMonth): string {
   return `${ym.year}-${String(ym.month).padStart(2, "0")}`;
 }
 
+/** The month a "2026-10" key names, or null when it is not one, or its year is not from FIRST_YEAR to LAST_YEAR. */
 export function parseYmKey(value: string): YearMonth | null {
   const match = KEY_PATTERN.exec(value);
   if (!match) return null;
-  return { year: Number(match[1]), month: Number(match[2]) };
+  const year = Number(match[1]);
+  return year < FIRST_YEAR || year > LAST_YEAR ? null : { year, month: Number(match[2]) };
 }
 
 export function compareYm(a: YearMonth, b: YearMonth): number {

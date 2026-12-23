@@ -1,4 +1,4 @@
-import { monthName, parseYmKey, ymKey } from "@/lib/domain/year-month";
+import { addMonths, monthName, parseYmKey, ymKey } from "@/lib/domain/year-month";
 
 export type PickerCell = { key: string; label: string };
 
@@ -18,6 +18,14 @@ export function monthHref(key: string, currentKey: string): string {
 export function monthFromAddress(search: string, currentKey: string): string {
   const named = new URLSearchParams(search).get("month");
   return named !== null && parseYmKey(named) !== null ? named : currentKey;
+}
+
+/** The key of the month after (1) or before (-1) `key`, or null past either end of the months the app supports. */
+export function neighbourMonth(key: string, delta: 1 | -1): string | null {
+  const month = parseYmKey(key);
+  if (month === null) return null;
+  const neighbour = ymKey(addMonths(month, delta));
+  return parseYmKey(neighbour) === null ? null : neighbour;
 }
 
 /**

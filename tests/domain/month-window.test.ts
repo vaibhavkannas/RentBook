@@ -33,6 +33,18 @@ describe("the window of months the month screen carries", () => {
     expect([...late].sort()).toEqual(late);
   });
 
+  it("leaves out months the app does not support, at both ends", () => {
+    const last = monthWindow(ym("2100-12"), ym("2100-12"));
+    expect(last.at(-1)).toBe("2100-12");
+    expect(last).toHaveLength(12);
+    const first = monthWindow(ym("2000-01"), ym("2000-01"));
+    expect(first).toEqual(["2000-01", "2000-02", "2000-03"]);
+    // Every month left can be drawn.
+    for (const keys of [last, first]) {
+      expect(Object.keys(windowViews({ rows: baseRows(), portions: PORTIONS, tenancies: [] }, keys))).toEqual(keys);
+    }
+  });
+
   it("does not repeat a requested month that is already inside", () => {
     expect(new Set(monthWindow(ym("2026-10"), ym("2026-03"))).size).toBe(14);
   });
