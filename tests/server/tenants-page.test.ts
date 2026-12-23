@@ -421,7 +421,7 @@ describe("the tenant details page: moving out and vacancy", () => {
       mocks.getPortionTenants.mockResolvedValue(data({ current: null, past: [LEFT], vacantSince: "2026-10-20" }));
       const html = await render();
       expect(html).toContain(
-        "Asha moved out on 20 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant.",
+        "Asha moved out on 20 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant from the month of the move-in date.",
       );
       expect(html).toContain('aria-label="Add tenancy details"');
     });
@@ -457,7 +457,7 @@ describe("the tenant details page: moving out and vacancy", () => {
       it("keeps the past tense and the vacancy sentence in the note from the day itself", async () => {
         mocks.getPortionTenants.mockResolvedValue(data({ current: null, past: [{ ...LEFT, moveOut: "2026-10-17" }], vacantSince: "2026-10-17" }));
         const html = await render();
-        expect(html).toContain("Asha moved out on 17 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant.");
+        expect(html).toContain("Asha moved out on 17 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant from the month of the move-in date.");
       });
 
       it("says vacant since on the day itself, and the day after says when the tenant moves out", async () => {

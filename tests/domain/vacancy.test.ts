@@ -138,13 +138,62 @@ describe("occupancyFor", () => {
     expect(occupancyFor(rows, [movedOut("2026-10-20")], "p1", DEC)).toEqual({ state: "occupied" });
   });
 
-  it("is occupied when the portion has an open tenancy, whoever it is for", () => {
-    const left = [movedOut("2026-10-20", { rowNumber: 2 }), tenancy({ rowNumber: 3, id: "t-2", tenant: "Hari" })];
-    expect(occupancyFor(ASHA_PAID_OCT, left, "p1", NOV)).toEqual({ state: "occupied" });
-    // an open tenancy of the same name too
-    expect(
-      occupancyFor(ASHA_PAID_OCT, [movedOut("2026-10-20", { rowNumber: 2 }), tenancy({ rowNumber: 3, id: "t-2" })], "p1", NOV),
-    ).toEqual({ state: "occupied" });
+  describe("a later tenancy that is open (no move-out)", () => {
+    const JAN: YearMonth = { year: 2027, month: 1 };
+    const LEFT = movedOut("2026-10-20", { rowNumber: 2 });
+    const VACANT = { state: "vacant", since: "2026-10-20", previousTenant: "Asha" };
+    const open = (moveIn: string, overrides: Partial<Tenancy> = {}) =>
+      tenancy({ rowNumber: 3, id: "t-2", tenant: "Hari", moveIn, ...overrides });
+    const states = (tenancies: Tenancy[], rows = ASHA_PAID_OCT) =>
+      [NOV, DEC, JAN].map((month) => occupancyFor(rows, tenancies, "p1", month).state);
+
+    it("is occupied from the move-in month of an open tenancy, whoever it is for", () => {
+      for (const tenant of ["Hari", "Asha"]) {
+        const tenancies = [LEFT, open("2026-12-15", { tenant })];
+        // the months before the move-in stay vacant, and the whole of the move-in month is let
+        expect(occupancyFor(ASHA_PAID_OCT, tenancies, "p1", NOV), tenant).toEqual(VACANT);
+        expect(states(tenancies), tenant).toEqual(["vacant", "occupied", "occupied"]);
+        expect(states([LEFT, open("2026-12-01", { tenant })]), tenant).toEqual(["vacant", "occupied", "occupied"]);
+        expect(states([LEFT, open("2026-11-30", { tenant })]), tenant).toEqual(["occupied", "occupied", "occupied"]);
+        // a move-in from before the move-out says the tenant never left (a move-out put right)
+        expect(states([LEFT, open("2026-01-15", { tenant })]), tenant).toEqual(["occupied", "occupied", "occupied"]);
+      }
+    });
+
+    it("ends the vacancy for every month when its move-in is blank or not a real day", () => {
+      for (const moveIn of ["", "soon", "2026-02-30", "15 Dec 2026"]) {
+        expect(states([LEFT, open(moveIn)]), moveIn).toEqual(["occupied", "occupied", "occupied"]);
+      }
+    });
+
+    it("counts every open row, not only the last one", () => {
+      const early = open("2026-11-05");
+      const late = open("2027-01-01", { rowNumber: 4, id: "t-3", tenant: "Dev" });
+      expect(states([LEFT, early, late])).toEqual(["occupied", "occupied", "occupied"]);
+      expect(states([LEFT, late, early])).toEqual(["occupied", "occupied", "occupied"]);
+      expect(states([LEFT, open("2026-12-05"), late])).toEqual(["vacant", "occupied", "occupied"]);
+    });
+
+    it("keeps the gap vacant when the new tenant's first payment is in the Schedule", () => {
+      for (const tenant of ["Hari", "Asha"]) {
+        const rows = scheduleWith([10, [["Asha", 4, 5450], null, null, null, null]], [12, [[tenant, 1, 6000], null, null, null, null]]);
+        expect(states([LEFT, open("2026-12-01", { tenant })], rows), tenant).toEqual(["vacant", "occupied", "occupied"]);
+      }
+    });
+
+    it("keeps the gap vacant when the same tenant came back and has left again", () => {
+      const rows = scheduleWith([10, [["Asha", 4, 5450], null, null, null, null]], [12, [["Asha", 1, 6000], null, null, null, null]]);
+      const again = movedOut("2026-12-20", { rowNumber: 3, id: "t-2", moveIn: "2026-12-01" });
+      expect(occupancyFor(rows, [LEFT, again], "p1", NOV)).toEqual(VACANT);
+      expect(states([LEFT, again], rows)).toEqual(["vacant", "occupied", "vacant"]);
+      expect(occupancyFor(rows, [LEFT, again], "p1", JAN)).toMatchObject({ since: "2026-12-20" });
+      // the same without a payment for the second stay
+      expect(states([LEFT, again])).toEqual(["vacant", "occupied", "vacant"]);
+    });
+
+    it("still reads a move-out typed before its own move-in by the move-out", () => {
+      expect(states([movedOut("2026-10-20", { moveIn: "2027-01-15" })])).toEqual(["vacant", "vacant", "vacant"]);
+    });
   });
 
   it("is occupied when the only open tenancy belongs to another portion", () => {
@@ -213,6 +262,11 @@ describe("vacancyOf", () => {
     expect(vacancyOf(ASHA_PAID_OCT, [], "p1")).toBeNull();
     expect(vacancyOf(ASHA_PAID_OCT, [movedOut("2026-10-20", { rowNumber: 2 }), tenancy({ rowNumber: 3, id: "t-2", tenant: "Hari" })], "p1")).toBeNull();
     expect(vacancyOf(ASHA_PAID_OCT, [movedOut("2026-09-10")], "p1")).toBeNull();
+  });
+
+  it("is null while any tenancy is open, even one that starts later", () => {
+    const later = tenancy({ rowNumber: 3, id: "t-2", tenant: "Hari", moveIn: "2027-03-01" });
+    expect(vacancyOf(ASHA_PAID_OCT, [movedOut("2026-10-20"), later], "p1")).toBeNull();
   });
 
   it("ignores a move-out that is not a date", () => {

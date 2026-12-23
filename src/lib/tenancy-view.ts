@@ -75,7 +75,7 @@ export function noCurrentTenancyNote(input: {
   mismatched: Pick<Tenancy, "tenant"> | null;
   /** The most recent past tenancy of the portion. */
   lastPast: Pick<Tenancy, "tenant" | "moveOut"> | undefined;
-  /** The portion shows as Vacant: saving details for the tenant who left then ends the vacancy, and the note says so. */
+  /** The portion shows as Vacant: saving details for the tenant who left then ends the vacancy from their move-in month, and the note says so. */
   vacant?: boolean;
   /** Today (YYYY-MM-DD). A move-out dated after it has not happened: the note says the tenant will move out, and claims no vacancy. */
   today?: string;
@@ -90,7 +90,7 @@ export function noCurrentTenancyNote(input: {
       return `${scheduleTenant} will move out on ${formatDay(lastPast.moveOut)}. ${start}`;
     }
     const note = `${scheduleTenant} moved out on ${formatDay(lastPast.moveOut)}. ${start}`;
-    return input.vacant ? `${note} The portion then stops showing as Vacant.` : note;
+    return input.vacant ? `${note} The portion then stops showing as Vacant from the month of the move-in date.` : note;
   }
   return null;
 }

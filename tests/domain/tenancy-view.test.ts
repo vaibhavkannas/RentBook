@@ -229,7 +229,7 @@ describe("noCurrentTenancyNote when the portion is vacant", () => {
 
   it("says that adding details for the same name ends the vacancy", () => {
     expect(noCurrentTenancyNote({ scheduleTenant: "Asha", mismatched: null, lastPast, vacant: true })).toBe(
-      "Asha moved out on 20 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant.",
+      "Asha moved out on 20 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant from the month of the move-in date.",
     );
   });
 
@@ -259,7 +259,7 @@ describe("noCurrentTenancyNote for a move-out dated after today", () => {
 
   it("is in the past tense from the day itself", () => {
     expect(noCurrentTenancyNote({ ...input, lastPast: { tenant: "Asha", moveOut: "2026-10-17" }, vacant: true })).toBe(
-      "Asha moved out on 17 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant.",
+      "Asha moved out on 17 Oct 2026. Saving details here starts a new tenancy for Asha. The portion then stops showing as Vacant from the month of the move-in date.",
     );
     expect(noCurrentTenancyNote({ ...input, lastPast: { tenant: "Asha", moveOut: "2026-10-16" } })).toBe(
       "Asha moved out on 16 Oct 2026. Saving details here starts a new tenancy for Asha.",
