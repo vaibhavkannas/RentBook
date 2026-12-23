@@ -454,6 +454,7 @@ describe("CHECKS", () => {
       "month-switch",
       "rows-and-chips",
       "refresh-button",
+      "narrow-phone",
       "reports",
       "overdue-state",
       "appearance",

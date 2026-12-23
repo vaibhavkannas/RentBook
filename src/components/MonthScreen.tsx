@@ -199,8 +199,8 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
 
   return (
     <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {/* One line: the arrows round the title, and on the right the refresh button, or the way back to this month. It wraps rather than overlap on a very narrow screen. */}
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
+      {/* One line: the arrows round the title, and on the right the refresh button, or the way back to this month. Below 360 px it stays one line and the title breaks before the year. */}
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 max-[359px]:flex-nowrap">
         <nav aria-label="Month" className="flex min-w-0 items-center gap-1">
           <IconButton framed label="Previous month" disabled={previousKey === null} onClick={() => go(previousKey)}>
             <Icon name="left" />

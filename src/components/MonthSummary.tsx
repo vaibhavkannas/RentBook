@@ -9,7 +9,8 @@ import { formatRupees } from "@/lib/format";
 import { summaryCounts, summaryText } from "@/lib/month-summary";
 import { describeDifference, progressPercent } from "@/lib/rent-difference";
 
-const LINK = "press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-surface px-2 text-[13px] font-medium";
+// Below 360 px the two links give up their icons and some of their padding, so that the words fit.
+const LINK = "press inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-surface px-2 text-[13px] font-medium max-[359px]:px-1 max-[359px]:[&>svg]:hidden";
 
 /**
  * The month's figures: a ring that fills with the share of the rent collected, what was received of what is due, how many

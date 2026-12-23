@@ -99,7 +99,7 @@ describe("the month screen", () => {
 
   it("says how fresh the figures are, in the summary's meta line", () => {
     const summary = render("2026-10").match(/<section aria-label="Month summary"[\s\S]*?<\/section>/)![0];
-    expect(summary).toMatch(/portions paid<span class="whitespace-nowrap"> · (<!-- -->)?Updated just now<\/span>/);
+    expect(summary).toMatch(/portions paid<span class="whitespace-nowrap max-\[359px\]:whitespace-normal"> · <span class="whitespace-nowrap">Updated just now<\/span><\/span>/);
   });
 
   it("shows only the problem, with the arrows, when the Sheet could not be read", () => {

@@ -498,6 +498,45 @@ const rowsAndChips: Check = {
   },
 };
 
+/** What of the month screen's header and summary card does not fit its box, as text; nothing when all of it fits. */
+const MISFITS = `(() => {
+  const found = [];
+  const box = (element) => element.getBoundingClientRect();
+  const row = document.querySelector('nav[aria-label="Month"]').parentElement;
+  const buttons = [...row.querySelectorAll("button")].map(box);
+  if (Math.max(...buttons.map((b) => b.top)) >= Math.min(...buttons.map((b) => b.bottom))) found.push("the header is on two lines");
+  for (let i = 1; i < buttons.length; i++) if (buttons[i].left < buttons[i - 1].right) found.push("two header buttons overlap");
+  const card = document.querySelector('section[aria-label="Month summary"]');
+  for (const part of [row, card, ...card.querySelectorAll("*")]) {
+    if (part.closest("svg")) continue;
+    const range = document.createRange();
+    range.selectNodeContents(part);
+    const holder = part.closest("a") || card;
+    if (part !== row && range.getBoundingClientRect().right > box(holder).right + 0.5) found.push(part.tagName + " " + part.textContent + " runs out of its box");
+  }
+  if (document.documentElement.scrollWidth > innerWidth) found.push("the page scrolls sideways");
+  return found.join("; ");
+})()`;
+
+const narrowPhone: Check = {
+  name: "narrow-phone",
+  async run(run) {
+    const { page } = await run.actor("owner");
+    const september = `/?month=${currentYm(run.now).year - 1}-09`;
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      // This month (the refresh button), the one before it (the way back to this month) and the longest month name.
+      for (const address of ["/", `/?month=${months(run).beforeKey}`, september]) {
+        await open(run, page, address);
+        const misfits = await page.evaluate<string>(MISFITS);
+        if (misfits !== "") throw new Error(`${address} at ${width} px: ${misfits}`);
+        if (run.shots !== null) await page.screenshot({ path: path.join(run.shots, `narrow-${width}-${address.replace(/\W+/g, "")}.png`) });
+      }
+    }
+    await page.setViewportSize({ width: PHONE_WIDTH, height: 844 });
+  },
+};
+
 const refreshButton: Check = {
   name: "refresh-button",
   async run(run) {
@@ -625,6 +664,17 @@ const appearance: Check = {
     await until("Auto to take the attribute off", async () => (await theme()) === "none");
     await open(run, page, "/more");
     if ((await theme()) !== "none") throw new Error("Auto left a choice behind");
+    // The browser bar: after Light, a reload and Auto, the page has the same colour for each scheme of the phone as one drawn in Auto.
+    const barColours = () =>
+      page.evaluate<string>(`JSON.stringify([...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => [meta.media, meta.content]))`);
+    const auto = await barColours();
+    await tap(page.getByRole("button", { name: "Light", exact: true }), "Light");
+    await until("the page to turn light again", async () => (await theme()) === "light");
+    await open(run, page, "/more");
+    if ((await barColours()) === auto) throw new Error("Light left the browser bar's colours as they were");
+    await tap(page.getByRole("button", { name: "Auto", exact: true }), "Auto");
+    await until("Auto to take the attribute off again", async () => (await theme()) === "none");
+    if ((await barColours()) !== auto) throw new Error(`The browser bar's colours after Light, a reload and Auto are ${await barColours()}, expected ${auto}`);
   },
 };
 
@@ -999,6 +1049,7 @@ export const CHECKS: readonly Check[] = [
   monthSwitch,
   rowsAndChips,
   refreshButton,
+  narrowPhone,
   reports,
   overdueState,
   appearance,
