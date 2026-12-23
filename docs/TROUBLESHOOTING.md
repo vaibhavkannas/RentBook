@@ -163,6 +163,14 @@ The save did not come from the app's own page, or could not be read. Reload as i
 
 Two people changed the same thing. The screen already shows the newer version; check it and make your change again if it is still needed.
 
+> "The settings of {portion} were changed since this page was opened, so nothing was saved. Tap another tab at the bottom of the screen and come back, then try again."
+
+Portion settings were changed on another phone, or in the Sheet, while this page was open. Come back to it, look at the new values, and make your change again.
+
+> "There is already a portion called "{portion}". Choose a different name."
+
+Two portions cannot have the same name, or you could not tell them apart when you log rent. Capitals and spaces do not make a name different. If two in your Sheet already do, **Set up** names their rows.
+
 ### The Payments Log
 
 A payment goes into the Schedule first and the Payments Log second. If only the second step fails, the sheet says:

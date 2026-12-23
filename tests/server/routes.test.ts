@@ -70,7 +70,9 @@ const settingsRequest = () =>
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      portions: [{ id: "p1", name: "Ground", cycleLength: 11, hikePercent: 5 }],
+      portions: [
+        { id: "p1", name: "Ground", cycleLength: 11, hikePercent: 5, expected: { name: "Ground floor", cycleLength: 11, hikePercent: 5 } },
+      ],
     }),
   });
 
@@ -154,6 +156,37 @@ describe("PUT /api/settings", () => {
 
     signedInAs("owner@example.com");
     await putSettings(settingsRequest());
+    expect(markWritten.mock.calls).toEqual([["owner@example.com"]]);
+  });
+
+  it("passes on what the page showed, for the service to compare with the Sheet", async () => {
+    signedInAs("owner@example.com");
+    await putSettings(settingsRequest());
+    expect(saveSettings.mock.calls[0]).toMatchObject([
+      {},
+      [{ id: "p1", name: "Ground", expected: { name: "Ground floor", cycleLength: 11, hikePercent: 5 } }],
+    ]);
+  });
+
+  it("refuses a page that does not say what it showed, as out of date", async () => {
+    signedInAs("owner@example.com");
+    const res = await putSettings(
+      new Request("http://localhost/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ portions: [{ id: "p1", name: "Ground", cycleLength: 11, hikePercent: 5 }] }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toBe("This page is out of date. Tap another tab at the bottom of the screen and come back, then try again.");
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("marks the write time after a page that was out of date is refused too, so that coming back shows what is there now", async () => {
+    signedInAs("owner@example.com");
+    saveSettings.mockRejectedValueOnce(conflict("changed"));
+    const res = await putSettings(settingsRequest());
+    expect(res.status).toBe(409);
     expect(markWritten.mock.calls).toEqual([["owner@example.com"]]);
   });
 });

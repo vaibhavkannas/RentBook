@@ -2,6 +2,8 @@ import { getBrand } from "@/lib/brand";
 import { cleanText, MAX_NAME_LENGTH } from "@/lib/domain/input-rules";
 import type { PortionConfig } from "@/lib/domain/types";
 import { conflict, sheetStructure, tabMissing, unknownPortion, validation } from "@/lib/errors";
+import { nameTakenMessage, takenPortionName } from "@/lib/portion-names";
+import { RELOAD_HINT } from "@/lib/recovery-hint";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { colLetter } from "./a1";
 import { isBlankCell, lengthOf } from "./cells";
@@ -80,6 +82,15 @@ export function activeCellsToFix(values: unknown[][]): number[] {
     if (cell !== undefined && cell !== null && cell !== "" && !isActiveFlag(cell)) rows.push(offset + 2);
   });
   return rows;
+}
+
+/** The name a Settings row gives its portion, as typed: the portion's id when the Name cell is blank (Google sends "" for one inside a row). */
+const nameIn = (row: readonly unknown[], id: string) => (isBlankCell(row[1]) ? id : String(row[1]));
+
+/** The 1-based Settings rows of the portions that have a name another portion has too (capitals and spaces do not matter). */
+export function sameNameRows(values: unknown[][]): number[] {
+  const names = values.flatMap((row, at) => (at > 0 && isPortionRow(row) ? [{ row: at + 1, key: headerKey(nameIn(row, String(row[0]))) }] : []));
+  return names.filter(({ row, key }) => names.some((other) => other.row !== row && other.key === key)).map(({ row }) => row);
 }
 
 /** The 0-based column of the hike (G), and the cells it can be in. */
@@ -510,8 +521,8 @@ function parseSettingsRows(values: unknown[][]): SettingsRow[] {
       sheetRow,
       portion: {
         id,
-        // Google sends "" for a blank cell inside a row. A name that is there is kept as typed: the Payments Log is matched by it.
-        name: isBlankCell(row[1]) ? id : String(row[1]),
+        // Kept as typed, spaces included: the Payments Log is matched by it.
+        name: nameIn(row, id),
         tenantHeader: String(row[2] ?? ""),
         countHeader: String(row[3] ?? ""),
         amountHeader: String(row[4] ?? ""),
@@ -587,14 +598,34 @@ export async function settleHikes(gateway: SheetsGateway, wanted: readonly { id:
   }
 }
 
-export type SettingsUpdate = {
+/** What the log says when a name is refused because another portion has it: the refusal quotes that name. */
+export const NAME_TAKEN_LOG = "Another portion already has that name.";
+
+/** The settings of one portion that can be edited. */
+export type PortionValues = { name: string; cycleLength: number | null; hikePercent: number };
+
+export type SettingsUpdate = PortionValues & {
   id: string;
-  name: string;
-  cycleLength: number | null;
-  hikePercent: number;
+  /** What the page showed when it was loaded. The request always carries it (`settingsBody`): without it nothing is checked. */
+  expected?: PortionValues;
 };
 
-/** Updates name, cycle length and hike % only. Header mapping is never edited here. */
+const sameValues = (a: PortionValues, b: PortionValues) =>
+  a.name.trim() === b.name.trim() && a.cycleLength === b.cycleLength && a.hikePercent === b.hikePercent;
+
+/**
+ * A page that is out of date must never put old values back over newer ones. The portion must still be as the page showed it, or
+ * already be as the page wants it: the same save again, after an answer that was lost, overwrites nothing.
+ */
+function requireSeen(stored: PortionConfig, update: SettingsUpdate): void {
+  if (update.expected === undefined || sameValues(stored, update.expected) || sameValues(stored, update)) return;
+  throw conflict(`The settings of ${stored.name.trim()} were changed since this page was opened, so nothing was saved. ${RELOAD_HINT}`);
+}
+
+/**
+ * Updates name, cycle length and hike % only. Header mapping is never edited here. Every portion is checked before anything is
+ * written: its values, that it is as the page showed it, and that a new name is not another portion's.
+ */
 export async function updateSettings(
   gateway: SheetsGateway,
   updates: SettingsUpdate[],
@@ -606,6 +637,7 @@ export async function updateSettings(
     const name = cleanText(update.name, "Portion name", { max: MAX_NAME_LENGTH, required: true });
     requireCycleLength(update.cycleLength, `portions.${index}.cycleLength`);
     requireHikePercent(update.hikePercent, `portions.${index}.hikePercent`);
+    requireSeen(found.portion, update);
     const row = found.sheetRow;
     return [
       { tab: SETTINGS_TAB, a1: `B${row}`, values: [[name]] },
@@ -616,6 +648,8 @@ export async function updateSettings(
       },
     ];
   });
+  const taken = takenPortionName(updates, current.map((entry) => entry.portion));
+  if (taken !== null) throw validation(nameTakenMessage(taken.other), `portions.${taken.index}.name`, NAME_TAKEN_LOG);
   await gateway.updateValues(writes.flat());
   await settleHikes(gateway, updates);
 }

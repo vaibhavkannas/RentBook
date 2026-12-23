@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PortionConfig } from "@/lib/domain/types";
-import { onPortions, parseSettingsRows, reconcileRows, rowFromPortion, type SettingsRowInput } from "@/lib/settings-input";
+import { onPortions, parseSettingsRows, reconcileRows, reconcileSeen, rowFromPortion, settingsBodyFrom, type SettingsRowInput } from "@/lib/settings-input";
 
 const row = (patch: Partial<SettingsRowInput> = {}): SettingsRowInput => ({
   id: "p1",
@@ -147,5 +147,40 @@ describe("reconcileRows", () => {
     const rows = Object.freeze([typed({ id: "p1" })]);
     expect(() => reconcileRows(rows, [portion({ id: "p1" }), portion({ id: "p2" })])).not.toThrow();
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("what a row started from", () => {
+  const stored = portion({ id: "p1" });
+  const newer = portion({ id: "p1", hikePercent: 8 });
+
+  it("moves on with a row nothing was typed in, or that was typed back", () => {
+    const rows = [rowFromPortion(stored)];
+    expect(reconcileRows(rows, [newer], [stored])).toEqual([rowFromPortion(newer)]);
+    expect(reconcileSeen(rows, [newer], [stored])).toEqual([newer]);
+  });
+
+  it("does not count the number left behind Count never resets as typed", () => {
+    const never = portion({ id: "p1", cycleLength: null });
+    const rows = [row({ never: true, cycle: "7" })];
+    expect(reconcileSeen(rows, [newer], [never])).toEqual([newer]);
+  });
+
+  it.each([{ name: "Typed" }, { cycle: "9" }, { never: true }, { hike: "6" }])("stays with a row that has something typed in it: %j", (patch) => {
+    const rows = [row(patch)];
+    expect(reconcileRows(rows, [newer], [stored])).toEqual(rows);
+    expect(reconcileSeen(rows, [newer], [stored])).toEqual([stored]);
+  });
+
+  it("is the new portion for one that has no row yet, and leaves out the ones switched off", () => {
+    const added = portion({ id: "p6", name: "Roof room" });
+    expect(reconcileSeen([row()], [stored, added, portion({ id: "p2", inactive: true })], [stored])).toEqual([stored, added]);
+  });
+
+  it("goes with the row in the request, and only the three values", () => {
+    const payload = { id: "p1", name: "Typed", cycleLength: 11, hikePercent: 5 };
+    expect(settingsBodyFrom([payload], [stored])).toEqual({
+      portions: [{ ...payload, expected: { name: "Ground floor", cycleLength: 11, hikePercent: 5 } }],
+    });
   });
 });

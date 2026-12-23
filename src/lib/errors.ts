@@ -35,9 +35,10 @@ export const forbidden = () => new AppError("forbidden", "Only the owner can do 
 /**
  * `field` says which input the message is about (`amount`, `fields.phone`, `portions.0.name`): it goes in the answer's
  * details, so a screen can show the message beside that field.
+ * `logMessage` is needed when `message` quotes what is typed in the Sheet: see AppError.
  */
-export const validation = (message: string, field?: string) =>
-  new AppError("validation", message, field === undefined ? undefined : { field });
+export const validation = (message: string, field?: string, logMessage?: string) =>
+  new AppError("validation", message, field === undefined ? undefined : { field }, undefined, logMessage);
 
 /** The request could not be read: it was not sent as JSON, or its body is not JSON. A person cannot act on more than this. */
 export const UNREADABLE_REQUEST_MESSAGE = `That request couldn't be read. ${RELOAD_HINT}`;

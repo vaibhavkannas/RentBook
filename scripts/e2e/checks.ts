@@ -922,7 +922,7 @@ const activityFilters: Check = {
 const settings: Check = {
   name: "settings",
   async run(run) {
-    const owner = (await run.actor("owner")).page;
+    const { page: owner, context } = await run.actor("owner");
     await open(run, owner, "/more");
     await tap(owner.getByRole("link", { name: /^Portion settings/ }), "Portion settings");
     await arrive(owner, "Portion settings", (url) => url.pathname === "/settings");
@@ -935,6 +935,26 @@ const settings: Check = {
     await owner.reload();
     await ready(owner);
     if ((await hike().inputValue()) !== "6") throw new Error(`After a reload ${P1}'s hike is ${await hike().inputValue()}, expected 6`);
+    // A page that was open before a change is refused, says what to do, and shows the new value after doing it.
+    const group = (page: PwPage) => page.getByRole("group", { name: `Settings for ${P1}` });
+    const old = await context.newPage();
+    await open(run, old, "/settings");
+    await type(hike(), "7", "the hike");
+    await tap(owner.getByRole("button", { name: "Save settings" }), "Save settings");
+    await toast(owner, SETTINGS_SAVED_TOAST);
+    await type(group(old).getByLabel("Portion name"), "Renamed late", "the portion name");
+    await tap(old.getByRole("button", { name: "Save settings" }), "Save settings on the old page");
+    await see(old.getByText(/were changed since this page was opened, so nothing was saved/), "the message that the page is out of date");
+    await tap(old.getByRole("link", { name: "More", exact: true }), "More");
+    await arrive(old, "More", (url) => url.pathname === "/more");
+    await tap(old.getByRole("link", { name: /^Portion settings/ }), "Portion settings");
+    await arrive(old, "Portion settings", (url) => url.pathname === "/settings");
+    await until("the old page shows the new hike", async () => (await group(old).getByLabel("Hike at each new cycle (%)").inputValue()) === "7");
+    // A name another portion has is refused beside the field.
+    await type(group(old).getByLabel("Portion name"), P5.toUpperCase(), "the name of another portion");
+    await tap(old.getByRole("button", { name: "Save settings" }), "Save settings");
+    await see(old.getByText(`There is already a portion called "${P5}". Choose a different name.`), "the message about the name");
+    await old.close();
     // A member has no Portion settings: they land on the month screen.
     const member = (await run.actor("member")).page;
     await member.goto(`${run.base}/settings`, { waitUntil: "load" });

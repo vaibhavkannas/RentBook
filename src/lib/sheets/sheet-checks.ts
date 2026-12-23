@@ -19,6 +19,7 @@ import {
   LOG_HEADERS,
   oddHikes,
   parseSettings,
+  sameNameRows,
   SETTINGS_RANGE,
   SETTINGS_TAB,
   settingsIsEmpty,
@@ -146,6 +147,18 @@ function activeCellsAdvice(rows: number[]): { detail: string; fix: string } {
     detail: `${one ? "Cell" : "Cells"} ${where} ${one ? "is" : "are"} not Yes or No, so ${one ? "that portion counts" : "those portions count"} as on.`,
     fix: `Type Yes or No in ${where}, or empty ${one ? "it" : "them"}.`,
   };
+}
+
+/** What to tell the owner about the Settings tab's rows: Active cells to fix, and portions with the same name. Null when there is neither. */
+function settingsAdvice(activeRows: number[], sameName: number[]): { detail: string; fix: string } | null {
+  const found = activeRows.length > 0 ? [activeCellsAdvice(activeRows)] : [];
+  if (sameName.length > 0) {
+    found.push({
+      detail: `The portions in rows ${namedList(sameName.map(String))} share a name with another portion, so they can't be told apart.`,
+      fix: "Give each portion its own name in column B.",
+    });
+  }
+  return found.length === 0 ? null : { detail: found.map((item) => item.detail).join(" "), fix: found.map((item) => item.fix).join(" ") };
 }
 
 /**
@@ -475,7 +488,7 @@ export async function checkSheet(
             const whole = attempt(() => parseSchedule(scheduleGrid!, portions!, null));
             if (isOk(whole)) cellsToFix = whole.value.cellsToFix ?? [];
           }
-          const advice = toFix.length > 0 ? activeCellsAdvice(toFix) : null;
+          const advice = settingsAdvice(toFix, sameNameRows(settingsGrid));
           settingsCheck =
             advice === null
               ? make("settings", "ok", foundAs("settings", portionsText(on, off)))

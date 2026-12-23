@@ -14,13 +14,16 @@ import { SlowHint } from "@/components/ui/SlowHint";
 import { useToast } from "@/components/ui/Toast";
 import type { PortionConfig } from "@/lib/domain/types";
 import { afterEdit, fieldProblem, plainMessage, plainProblem, problemAt, serverProblem, type FormProblem } from "@/lib/form-errors";
+import { nameTakenMessage, takenPortionName } from "@/lib/portion-names";
 import { sendJson } from "@/lib/post-json";
 import { sendFailureMessage, SETTINGS_NO_CONFIRMATION } from "@/lib/request-copy";
 import {
   onPortions,
   parseSettingsRows,
   reconcileRows,
+  reconcileSeen,
   rowFromPortion,
+  settingsBodyFrom,
   type SettingsField,
   type SettingsRowInput,
 } from "@/lib/settings-input";
@@ -39,6 +42,18 @@ const FIELDS: SettingsField[] = ["name", "cycle", "hike"];
 /** The dialog that is open over the form, if one is: adding a portion, or asking whether to switch one off. */
 type OpenSheet = { kind: "add" } | { kind: "off"; portion: { id: string; name: string } };
 
+type FormRows = { rows: SettingsRowInput[]; seen: PortionConfig[] };
+
+const formFrom = (portions: readonly PortionConfig[]): FormRows => ({
+  rows: onPortions(portions).map(rowFromPortion),
+  seen: onPortions(portions),
+});
+
+const bringUpToDate = ({ rows, seen }: FormRows, portions: readonly PortionConfig[]): FormRows => ({
+  rows: reconcileRows(rows, portions, seen),
+  seen: reconcileSeen(rows, portions, seen),
+});
+
 /**
  * The portion settings: a card of fields for each portion that is on, with Switch off; Add a portion and Change order under the
  * form; and the portions that are off in their own section. `portions` are all of them. Changing which portions there are (add,
@@ -50,13 +65,15 @@ export default function SettingsForm({ portions }: { portions: PortionConfig[] }
   const toast = useToast();
   // The portions as the Sheet last said: what the page was drawn with, then what each change here answered.
   const [known, setKnown] = useState(portions);
-  const [rows, setRows] = useState(() => onPortions(portions).map(rowFromPortion));
+  // The rows, and what each of them started from: that is sent with it, so a portion that was changed elsewhere since is not
+  // overwritten. One state, so that they can never be of two different moments.
+  const [{ rows, seen }, setForm] = useState(() => formFrom(portions));
   const [pageHad, setPageHad] = useState(portions);
   if (portions !== pageHad) {
     // The page was brought up to date (after a change here, or on a visit): take its portions, and keep what was typed.
     setPageHad(portions);
     setKnown(portions);
-    setRows((current) => reconcileRows(current, portions));
+    setForm((current) => bringUpToDate(current, portions));
   }
   const [busy, setBusy] = useState(false);
   // Only a problem is shown here. A save that went through is a toast. A problem about a field shows under it, in its row.
@@ -86,13 +103,13 @@ export default function SettingsForm({ portions }: { portions: PortionConfig[] }
   const adopt = (next: PortionConfig[] | undefined) => {
     if (!next) return;
     setKnown(next);
-    setRows((current) => reconcileRows(current, next));
+    setForm((current) => bringUpToDate(current, next));
   };
 
   /** Changes a row. Typing in a field clears what was said about that field; the tick box can make a cycle problem moot. */
   const update = (id: string, patch: Partial<SettingsRowInput>, edited: SettingsField) => {
     setProblem((current) => afterEdit(current, edited, id));
-    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    setForm((current) => ({ ...current, rows: current.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) }));
   };
 
   async function save() {
@@ -101,9 +118,14 @@ export default function SettingsForm({ portions }: { portions: PortionConfig[] }
       setProblem(fieldProblem(parsed.message, parsed.field, FIELDS, parsed.rowId));
       return;
     }
+    const taken = takenPortionName(parsed.portions, known);
+    if (taken !== null) {
+      setProblem(fieldProblem(nameTakenMessage(taken.other), "name", FIELDS, parsed.portions[taken.index].id));
+      return;
+    }
     setBusy(true);
     setProblem(null);
-    const sent = await sendJson<SaveBody>("/api/settings", { portions: parsed.portions }, { method: "PUT" });
+    const sent = await sendJson<SaveBody>("/api/settings", settingsBodyFrom(parsed.portions, seen), { method: "PUT" });
     setBusy(false);
     if (sent.kind !== "answer") {
       setProblem(plainProblem(sendFailureMessage(sent, SETTINGS_NO_CONFIRMATION)));
@@ -111,7 +133,7 @@ export default function SettingsForm({ portions }: { portions: PortionConfig[] }
       // Show what was really stored, so the screen can never disagree with the Sheet.
       if (sent.body.portions) {
         setKnown(sent.body.portions);
-        setRows(onPortions(sent.body.portions).map(rowFromPortion));
+        setForm(formFrom(sent.body.portions));
       }
       toast.show(SETTINGS_SAVED_TOAST);
       router.refresh();

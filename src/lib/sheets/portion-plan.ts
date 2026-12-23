@@ -2,6 +2,7 @@ import { getBrand } from "@/lib/brand";
 import { MAX_NAME_LENGTH, textProblem } from "@/lib/domain/input-rules";
 import type { PortionConfig } from "@/lib/domain/types";
 import { conflict, sheetStructure, unknownPortion, validation } from "@/lib/errors";
+import { nameTakenMessage, samePortionName } from "@/lib/portion-names";
 import { RELOAD_HINT } from "@/lib/recovery-hint";
 import { colIndex, colLetter } from "./a1";
 import { isBlankCell } from "./cells";
@@ -15,6 +16,7 @@ import {
   HIKE_COLUMN,
   isActiveFlag,
   isOffFlag,
+  NAME_TAKEN_LOG,
   requireCycleLength,
   requireHikePercent,
   SETTINGS_TAB,
@@ -280,15 +282,15 @@ export function planAddPortion(input: PlanInput, request: NewPortion): AddPlan {
   const { name, cycleLength, hikePercent } = checkNewPortion(request);
   const rows = portionRows(input);
   if (rows.length >= MAX_PORTIONS) throw validation(`You can have at most ${MAX_PORTIONS} portions.`);
-  const twin = rows.find((row) => headerKey(row.portion.name) === headerKey(name));
+  const twin = rows.find((row) => samePortionName(row.portion.name, name));
   if (twin !== undefined) {
     // A switched-off portion is not the one the owner just added: it stays off, and "added" would be false.
     if (twin.portion.inactive) {
-      throw validation(`There is already a portion called "${twin.portion.name}" (switched off). Switch it on, or choose a different name.`, "name");
+      throw validation(`There is already a portion called "${twin.portion.name}" (switched off). Switch it on, or choose a different name.`, "name", NAME_TAKEN_LOG);
     }
     const there = alreadyAdded(input, rows, twin, { name, cycleLength, hikePercent });
     if (there !== null) return there;
-    throw validation(`There is already a portion called "${twin.portion.name}". Choose a different name.`, "name");
+    throw validation(nameTakenMessage(twin.portion), "name", NAME_TAKEN_LOG);
   }
 
   const header = headerRowOf(input.schedule);
