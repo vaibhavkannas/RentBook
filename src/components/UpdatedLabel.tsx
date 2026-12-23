@@ -24,12 +24,15 @@ export default function UpdatedLabel({ store, renderedAt }: { store: RefreshStor
       clearInterval(every);
     };
   }, [renderedAt]);
+  const words = updatedLabel(renderedAt, now, phase, offline);
+  // The words for no connection are longer than a line has room for on most phones, so they break where they must.
+  if (offline) return <span> · {words}</span>;
   // One piece with the dot before it, but on the narrowest phones (320 px), where the two do not fit beside the ring: there the
-  // line may break after the dot. The words for no connection are longer and do not fit on wider phones either.
+  // line may break after the dot.
   return (
-    <span className={offline ? "whitespace-normal" : "whitespace-nowrap max-[359px]:whitespace-normal"}>
+    <span className="whitespace-nowrap max-[359px]:whitespace-normal">
       {" · "}
-      <span className="whitespace-nowrap">{updatedLabel(renderedAt, now, phase, offline)}</span>
+      <span className="whitespace-nowrap">{words}</span>
     </span>
   );
 }
