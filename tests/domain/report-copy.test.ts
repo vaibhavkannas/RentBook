@@ -135,7 +135,9 @@ describe("the Overdue screen's own words", () => {
   });
 
   it("says what an empty list means", () => {
-    expect(nothingOverdueText({ year: 2026, month: 10 })).toBe("Every let portion has paid in full up to October 2026.");
+    expect(nothingOverdueText({ year: 2026, month: 10 })).toBe("No let portion has an unpaid month up to October 2026.");
+    // A month with any payment recorded is not overdue, whatever the amount, so the line must not claim more.
+    expect(nothingOverdueText({ year: 2026, month: 10 })).not.toContain("in full");
   });
 
   it("warns that the Tenants tab cannot be read, and what is wrong with it", () => {

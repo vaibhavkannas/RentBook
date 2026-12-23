@@ -58,10 +58,13 @@ export function overdueCountLine(portions: number, upTo: YearMonth): string {
   return `${plural(portions, "portion")} · counted up to ${formatMonthTitle(upTo)}`;
 }
 
-/** What the Overdue screen says when no portion owes anything. */
+/** What the Overdue screen says when no portion owes anything. A month with any payment is not overdue, so it never says "in full". */
 export function nothingOverdueText(upTo: YearMonth): string {
-  return `Every let portion has paid in full up to ${formatMonthTitle(upTo)}.`;
+  return `No let portion has an unpaid month up to ${formatMonthTitle(upTo)}.`;
 }
+
+/** What it says instead when no portion has ever had a tenant: there is nobody to owe anything. */
+export const NO_LET_PORTIONS_TEXT = "No let portions yet. Add a tenant with New tenant on the month screen.";
 
 /** Above the Overdue list when the Tenants tab cannot be read: without it a tenant who moved out is not known to have left. */
 export const TENANTS_PROBLEM_NOTICE = (problem: string) =>

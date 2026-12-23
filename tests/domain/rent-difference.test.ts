@@ -88,7 +88,15 @@ describe("progressPercent", () => {
     expect(progressPercent(0, 1000)).toBe(0);
     expect(progressPercent(500, 1000)).toBe(50);
     expect(progressPercent(1, 3)).toBe(33);
-    expect(progressPercent(2, 3)).toBe(67);
+    expect(progressPercent(2, 3)).toBe(66);
+  });
+  it("is 100 only when nothing is due any more", () => {
+    expect(progressPercent(27784, 27785)).toBe(99);
+    expect(progressPercent(996, 1000)).toBe(99);
+    expect(progressPercent(27785, 27785)).toBe(100);
+  });
+  it("is not a percent short where the division is not exact", () => {
+    for (let percent = 0; percent <= 100; percent++) expect(progressPercent(percent, 100)).toBe(percent);
   });
 
   it("stops at 100 when more than the rent due has been received", () => {

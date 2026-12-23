@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { APP_TIME_ZONE } from "@/lib/domain/year-month";
 import {
   formatDay,
@@ -47,11 +47,48 @@ describe("formatMonthKey", () => {
 });
 
 describe("formatSavedAt", () => {
+  const IN_2026 = new Date("2026-10-17T06:30:00Z");
   it("shows India time", () => {
-    expect(formatSavedAt("2026-10-05T04:30:00.000Z")).toMatch(/5 Oct.*10:00\s?am/i);
+    expect(formatSavedAt("2026-10-05T04:30:00.000Z", IN_2026)).toMatch(/^5 Oct, 10:00\s?am$/i);
   });
   it("returns text that is not a date unchanged", () => {
-    expect(formatSavedAt("not a date")).toBe("not a date");
+    expect(formatSavedAt("not a date", IN_2026)).toBe("not a date");
+    expect(formatSavedAt("", IN_2026)).toBe("");
+  });
+  it("shows the year of a time in another year, before or after", () => {
+    expect(formatSavedAt("2026-11-03T09:30:00.000Z", IN_2026)).toMatch(/^3 Nov, 3:00\s?pm$/i);
+    expect(formatSavedAt("2025-11-03T09:30:00.000Z", IN_2026)).toMatch(/^3 Nov 2025, 3:00\s?pm$/i);
+    expect(formatSavedAt("2027-11-03T09:30:00.000Z", IN_2026)).toMatch(/^3 Nov 2027, 3:00\s?pm$/i);
+  });
+  it("turns the year at midnight in India, not in UTC", () => {
+    const lastOf2026 = "2026-12-31T18:29:59.000Z";
+    const firstOf2027 = "2026-12-31T18:30:00.000Z";
+    expect(formatSavedAt(lastOf2026, new Date(lastOf2026))).toMatch(/^31 Dec, 11:59\s?pm$/i);
+    expect(formatSavedAt(lastOf2026, new Date(firstOf2027))).toMatch(/^31 Dec 2026, 11:59\s?pm$/i);
+    expect(formatSavedAt(firstOf2027, new Date(lastOf2026))).toMatch(/^1 Jan 2027, 12:00\s?am$/i);
+    expect(formatSavedAt(firstOf2027, new Date(firstOf2027))).toMatch(/^1 Jan, 12:00\s?am$/i);
+  });
+  it("handles a leap day, seen the same year and the next", () => {
+    expect(formatSavedAt("2028-02-29T04:30:00.000Z", new Date("2028-03-01T00:00:00Z"))).toMatch(/^29 Feb, 10:00\s?am$/i);
+    expect(formatSavedAt("2028-02-29T04:30:00.000Z", new Date("2029-02-28T00:00:00Z"))).toMatch(/^29 Feb 2028, 10:00\s?am$/i);
+  });
+  it("shortens September as every other date of the app does: Sep, never Sept", () => {
+    expect(formatSavedAt("2026-09-01T04:30:00.000Z", IN_2026)).toBe("1 Sep, 10:00 am");
+    expect(formatSavedAt("2025-09-01T04:30:00.000Z", IN_2026)).toBe("1 Sep 2025, 10:00 am");
+    expect(formatDay("2026-09-01")).toBe("1 Sep 2026");
+  });
+  it("writes noon and midnight as 12", () => {
+    expect(formatSavedAt("2026-10-05T06:30:00.000Z", IN_2026)).toBe("5 Oct, 12:00 pm");
+    expect(formatSavedAt("2026-10-04T18:35:00.000Z", IN_2026)).toBe("5 Oct, 12:05 am");
+  });
+  it("compares with the clock when it is not told what now is", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T06:30:00Z") });
+    try {
+      expect(formatSavedAt("2026-10-05T04:30:00.000Z")).toMatch(/^5 Oct 2026, 10:00\s?am$/i);
+      expect(formatSavedAt("2027-01-01T04:30:00.000Z")).toMatch(/^1 Jan, 10:00\s?am$/i);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

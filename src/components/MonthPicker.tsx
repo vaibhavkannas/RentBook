@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Sheet } from "@/components/ui/Sheet";
-import { parseYmKey } from "@/lib/domain/year-month";
+import { FIRST_YEAR, LAST_YEAR, parseYmKey } from "@/lib/domain/year-month";
 import { monthPickerCells } from "@/lib/month-nav";
 
 type Props = {
@@ -24,11 +24,11 @@ export default function MonthPicker({ shownKey, currentKey, onPick, onClose }: P
         Choose month
       </h2>
       <div className="flex items-center justify-between">
-        <IconButton label="Previous year" onClick={() => setYear((y) => y - 1)}>
+        <IconButton label="Previous year" disabled={year <= FIRST_YEAR} onClick={() => setYear((y) => y - 1)}>
           ‹
         </IconButton>
         <p className="text-lg font-semibold">{year}</p>
-        <IconButton label="Next year" onClick={() => setYear((y) => y + 1)}>
+        <IconButton label="Next year" disabled={year >= LAST_YEAR} onClick={() => setYear((y) => y + 1)}>
           ›
         </IconButton>
       </div>

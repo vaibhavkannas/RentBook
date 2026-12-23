@@ -67,13 +67,13 @@ export const sleep = (milliseconds: number) => new Promise<void>((resolve) => se
 type Expected = { status: number; path?: string };
 type SweepPage = { path: (month: string) => string; owner: Expected; member: Expected; name: string };
 
-/** The pages of the app, with what the owner and a member each get. A member is sent home from Portion settings. */
+/** The pages of the app, with what the owner and a member each get. The owner's own pages (Portion settings, Set up, Diagnostics) say so to a member. */
 const PAGES: SweepPage[] = [
   { name: "month", path: () => "/", owner: { status: 200 }, member: { status: 200 } },
   { name: "last-month", path: (month) => `/?month=${month}`, owner: { status: 200 }, member: { status: 200 } },
   { name: "activity", path: () => "/activity", owner: { status: 200 }, member: { status: 200 } },
   { name: "more", path: () => "/more", owner: { status: 200 }, member: { status: 200 } },
-  { name: "settings", path: () => "/settings", owner: { status: 200 }, member: { status: 200, path: "/" } },
+  { name: "settings", path: () => "/settings", owner: { status: 200 }, member: { status: 200 } },
   { name: "tenant-p1", path: () => "/tenants/p1", owner: { status: 200 }, member: { status: 200 } },
   { name: "tenant-p5", path: () => "/tenants/p5", owner: { status: 200 }, member: { status: 200 } },
   { name: "setup", path: () => "/setup", owner: { status: 200 }, member: { status: 200 } },
@@ -448,6 +448,12 @@ const monthSwitch: Check = {
     await arrive(page, "the address of a month outside the window", onMonth(far));
     await see(title(page, formatMonthTitle({ year: Number(far.slice(0, 4)), month: 1 })), "the heading of the far month");
     if ((await pageRequests(page)) < 1) throw new Error("A month outside the window was shown without asking the server for it");
+    // A typed address in a year the app does not support shows this month, and the arrow stops at the last month it does.
+    await open(run, page, "/?month=0999-05");
+    await see(title(page, nowTitle), `the heading ${nowTitle}, for a month of the year 999`);
+    await open(run, page, "/?month=2100-12");
+    await see(title(page, "December 2100"), "the heading of the last month");
+    if (!(await page.evaluate<boolean>(`document.querySelector('button[aria-label="Next month"]').disabled`))) throw new Error("The next-month arrow is on at the last month");
   },
 };
 
@@ -490,6 +496,45 @@ const rowsAndChips: Check = {
     await until("the closed row's actions to be out of reach", async () => (await page.getByRole("button", { name: "Edit amount", exact: true }).count()) === 0);
     await tap(second, "the second row, to close it");
     await until("the second row to close", async () => !(await open1(second)));
+  },
+};
+
+/** What of the month screen's header and summary card does not fit its box, as text; nothing when all of it fits. */
+const MISFITS = `(() => {
+  const found = [];
+  const box = (element) => element.getBoundingClientRect();
+  const row = document.querySelector('nav[aria-label="Month"]').parentElement;
+  const buttons = [...row.querySelectorAll("button")].map(box);
+  if (Math.max(...buttons.map((b) => b.top)) >= Math.min(...buttons.map((b) => b.bottom))) found.push("the header is on two lines");
+  for (let i = 1; i < buttons.length; i++) if (buttons[i].left < buttons[i - 1].right) found.push("two header buttons overlap");
+  const card = document.querySelector('section[aria-label="Month summary"]');
+  for (const part of [row, card, ...card.querySelectorAll("*")]) {
+    if (part.closest("svg")) continue;
+    const range = document.createRange();
+    range.selectNodeContents(part);
+    const holder = part.closest("a") || card;
+    if (part !== row && range.getBoundingClientRect().right > box(holder).right + 0.5) found.push(part.tagName + " " + part.textContent + " runs out of its box");
+  }
+  if (document.documentElement.scrollWidth > innerWidth) found.push("the page scrolls sideways");
+  return found.join("; ");
+})()`;
+
+const narrowPhone: Check = {
+  name: "narrow-phone",
+  async run(run) {
+    const { page } = await run.actor("owner");
+    const september = `/?month=${currentYm(run.now).year - 1}-09`;
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      // This month (the refresh button), the one before it (the way back to this month) and the longest month name.
+      for (const address of ["/", `/?month=${months(run).beforeKey}`, september]) {
+        await open(run, page, address);
+        const misfits = await page.evaluate<string>(MISFITS);
+        if (misfits !== "") throw new Error(`${address} at ${width} px: ${misfits}`);
+        if (run.shots !== null) await page.screenshot({ path: path.join(run.shots, `narrow-${width}-${address.replace(/\W+/g, "")}.png`) });
+      }
+    }
+    await page.setViewportSize({ width: PHONE_WIDTH, height: 844 });
   },
 };
 
@@ -620,6 +665,17 @@ const appearance: Check = {
     await until("Auto to take the attribute off", async () => (await theme()) === "none");
     await open(run, page, "/more");
     if ((await theme()) !== "none") throw new Error("Auto left a choice behind");
+    // The browser bar: after Light, a reload and Auto, the page has the same colour for each scheme of the phone as one drawn in Auto.
+    const barColours = () =>
+      page.evaluate<string>(`JSON.stringify([...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => [meta.media, meta.content]))`);
+    const auto = await barColours();
+    await tap(page.getByRole("button", { name: "Light", exact: true }), "Light");
+    await until("the page to turn light again", async () => (await theme()) === "light");
+    await open(run, page, "/more");
+    if ((await barColours()) === auto) throw new Error("Light left the browser bar's colours as they were");
+    await tap(page.getByRole("button", { name: "Auto", exact: true }), "Auto");
+    await until("Auto to take the attribute off again", async () => (await theme()) === "none");
+    if ((await barColours()) !== auto) throw new Error(`The browser bar's colours after Light, a reload and Auto are ${await barColours()}, expected ${auto}`);
   },
 };
 
@@ -929,7 +985,7 @@ const moveOut: Check = {
     await open(run, page, "/tenants/p3");
     await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
     await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");
-    await toast(page, moveOutToastText("Chitra", P3, today));
+    await toast(page, moveOutToastText("Chitra", P3, today, today));
     // The month the toast names shows the portion vacant.
     const vacantFrom = ymKey(firstVacantMonth(today));
     await open(run, page, vacantFrom === months(run).key ? "/" : `/?month=${vacantFrom}`);
@@ -1022,10 +1078,11 @@ const settings: Check = {
     await tap(old.getByRole("button", { name: "Save settings" }), "Save settings");
     await see(old.getByText(`There is already a portion called "${P5}". Choose a different name.`), "the message about the name");
     await old.close();
-    // A member has no Portion settings: they land on the month screen.
+    // A member has no Portion settings: the page says whose they are, and shows none.
     const member = (await run.actor("member")).page;
-    await member.goto(`${run.base}/settings`, { waitUntil: "load" });
-    await arrive(member, "the member's month screen", (url) => url.pathname === "/");
+    await open(run, member, "/settings");
+    await see(member.getByText("Portion settings are for the owner."), "the notice that the settings are the owner's");
+    if (await member.getByRole("button", { name: "Save settings" }).count()) throw new Error("A member is shown the settings form");
   },
 };
 
@@ -1079,6 +1136,7 @@ export const CHECKS: readonly Check[] = [
   monthSwitch,
   rowsAndChips,
   refreshButton,
+  narrowPhone,
   reports,
   overdueState,
   appearance,

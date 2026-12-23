@@ -46,18 +46,24 @@ export function formatDay(iso: string): string {
   return `${day} ${monthName(month, false)} ${year}`;
 }
 
-const savedAt = new Intl.DateTimeFormat("en-IN", {
+const dayInZone = new Intl.DateTimeFormat("en-CA", {
   timeZone: APP_TIME_ZONE,
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
 });
 
-/** "2026-10-05T04:30:00.000Z" -> "5 Oct, 10:00 am" (India time). */
-export function formatSavedAt(iso: string): string {
+/**
+ * "2026-10-05T04:30:00.000Z" -> "5 Oct, 10:00 am" (India time), and "5 Oct 2026, 10:00 am" when `now` is in another year,
+ * so the same day of two years never reads the same. The month is shortened as formatDay does it ("Sep", where Intl says
+ * "Sept"). Text that is not a time is returned unchanged.
+ */
+export function formatSavedAt(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : savedAt.format(date);
+  if (Number.isNaN(date.getTime())) return iso;
+  const [year, month, day] = dayInZone.format(date).split("-");
+  const thisYear = dayInZone.format(now).split("-")[0];
+  return `${Number(day)} ${monthName(Number(month), false)}${year === thisYear ? "" : ` ${Number(year)}`}, ${clockText(date)}`;
 }
 
 /**
@@ -75,13 +81,6 @@ function readSavedAt(iso: string): Date | null {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? null : date;
 }
-
-const dayInZone = new Intl.DateTimeFormat("en-CA", {
-  timeZone: APP_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 /**
  * The calendar day (YYYY-MM-DD) a saved-at time falls on in the app's time zone: "2026-10-15T19:00:00Z" -> "2026-10-16",
@@ -101,13 +100,8 @@ const clockInZone = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-/**
- * The time of day of a saved-at time in the app's time zone: "2026-10-05T04:30:00.000Z" -> "10:00 am". Null when the
- * time cannot be read. The am or pm is added here, not taken from Intl, whose spelling and spacing differ by runtime.
- */
-export function formatTime(iso: string): string | null {
-  const date = readSavedAt(iso);
-  if (!date) return null;
+/** "10:00 am" in the app's time zone. The am or pm is added here, not taken from Intl, whose spelling and spacing differ by runtime. */
+function clockText(date: Date): string {
   const parts = clockInZone.formatToParts(date);
   const part = (type: "hour" | "minute") => parts.find((p) => p.type === type)?.value ?? "";
   const hour = Number(part("hour"));
@@ -122,4 +116,13 @@ export function namedList(items: readonly string[]): string {
   const more = items.length - MAX_NAMED;
   if (more > 0) return `${items.slice(0, MAX_NAMED).join(", ")} and ${more} more`;
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * The time of day of a saved-at time in the app's time zone: "2026-10-05T04:30:00.000Z" -> "10:00 am". Null when the
+ * time cannot be read.
+ */
+export function formatTime(iso: string): string | null {
+  const date = readSavedAt(iso);
+  return date === null ? null : clockText(date);
 }

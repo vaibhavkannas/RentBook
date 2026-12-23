@@ -45,36 +45,26 @@ export function themeCookie(theme: Theme, secure = false): string {
 const LIGHT_MEDIA = "(prefers-color-scheme: light)";
 const DARK_MEDIA = "(prefers-color-scheme: dark)";
 
-/** The browser bar's colour for a choice: the phone's scheme decides in Auto; Light and Dark are what was chosen. */
-export function themeColorFor(theme: Theme): string | { media: string; color: string }[] {
-  if (theme === "light") return BRAND.colors.accent;
-  if (theme === "dark") return BRAND.colors.backgroundDark;
+/**
+ * The browser bar's colour for a choice, as the two theme-color tags of a page: one for each scheme of the phone. In Auto each has
+ * its own scheme's colour; in Light and Dark both have the colour of the choice. There are always the two, each with its media, so
+ * that a change of mind on the page only has to colour them (see applyThemeColor), whatever the page was drawn with.
+ */
+export function themeColorFor(theme: Theme): { media: string; color: string }[] {
+  const { accent, backgroundDark } = BRAND.colors;
   return [
-    { media: LIGHT_MEDIA, color: BRAND.colors.accent },
-    { media: DARK_MEDIA, color: BRAND.colors.backgroundDark },
+    { media: LIGHT_MEDIA, color: theme === "dark" ? backgroundDark : accent },
+    { media: DARK_MEDIA, color: theme === "light" ? accent : backgroundDark },
   ];
 }
 
-/** The part of a <meta name="theme-color"> that is changed (so it can be tested without a page). */
-type ThemeMeta = { content: string; media: string; getAttribute(name: string): string | null; dataset: Record<string, string | undefined> };
+/** The part of a <meta name="theme-color"> that is used (so it can be tested without a page). */
+type ThemeMeta = { content: string; getAttribute(name: string): string | null };
 
-/**
- * Colours the page's own theme-color tags for a choice made on the page (a reload has the server do it): Light or Dark makes
- * every tag that colour, for every scheme; Auto gives each tag back its own scheme's colour.
- */
+/** Colours the page's own theme-color tags for a choice made on the page (a reload has the server do it). Their media stays. */
 export function applyThemeColor(metas: readonly ThemeMeta[], theme: Theme): void {
-  for (const meta of metas) {
-    meta.dataset.media ??= meta.getAttribute("media") ?? "";
-    const chosen = themeColorFor(theme);
-    if (typeof chosen === "string") {
-      meta.content = chosen;
-      meta.media = "all";
-    } else {
-      const own = meta.dataset.media === DARK_MEDIA ? chosen[1] : chosen[0];
-      meta.content = own.color;
-      meta.media = meta.dataset.media;
-    }
-  }
+  const [light, dark] = themeColorFor(theme);
+  for (const meta of metas) meta.content = (meta.getAttribute("media") === DARK_MEDIA ? dark : light).color;
 }
 
 /** Apply a choice to the page and remember it. A blocked storage costs only the second copy. */

@@ -50,6 +50,7 @@ const input = (changes: Partial<DiagnosticsInput> = {}): DiagnosticsInput => ({
   appTabNames: { settings: "Settings", log: "Payments Log", tenants: "Tenants", "tenancy-log": "Tenancy Log" },
   realTitles: null,
   setupHref: "/setup",
+  now: new Date("2026-10-17T06:30:00Z"),
   ...changes,
 });
 
@@ -284,6 +285,15 @@ describe("the Problems section", () => {
       "Since 16 Oct, 11:00 am on this server: 2 errors, 4 warnings (rate-limited 3, config 2, unavailable 1).",
     ]);
     expect(section("problems", { problems: counts }).note).toBe(NOTE);
+  });
+
+  it("shows the year of a time in another year, here and wherever a time is said", () => {
+    const now = new Date("2027-01-02T06:30:00Z");
+    expect(section("problems", { now }).rows[0].text).toBe("No problems logged since 16 Oct 2026, 11:00 am.");
+    expect(section("app", { now }).rows[1].text).toBe("This server started 16 Oct 2026, 11:00 am");
+    const tabs = section("tabs", { now }).rows.map((row) => row.text);
+    expect(tabs).toContain("Payments Log: 120 entries, last saved 5 Oct 2026, 10:00 am");
+    expect(tabs).toContain("Tenancy Log: 17 entries, last saved 4 Oct 2026, 11:00 am");
   });
 
   it("says one error and one warning in the singular, and adds up a code that is both", () => {

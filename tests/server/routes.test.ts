@@ -1555,6 +1555,20 @@ describe("a 400 answer: plain words, and the field", () => {
     expect(logPayment).not.toHaveBeenCalled();
   });
 
+  it.each(["0999-05", "2101-01"])("refuses the month %s, in a year the app does not support, for a payment and for an undo", async (month) => {
+    signedInAs("member@example.com");
+    const undo = { month, portionId: "p1", expected: { tenant: "Asha", count: 4, amount: 5450 } };
+    for (const res of [
+      await postPayment(json("http://localhost/api/payments", { ...payment, month })),
+      await postUndo(json("http://localhost/api/payments/undo", undo)),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(await answer(res)).toMatchObject({ code: "validation", details: { field: "month" } });
+    }
+    expect(logPayment).not.toHaveBeenCalled();
+    expect(undoPayment).not.toHaveBeenCalled();
+  });
+
   it("names the date received, in words that need no format", async () => {
     signedInAs("member@example.com");
     const res = await postPayment(json("http://localhost/api/payments", { ...payment, dateReceived: "05/10/2026" }));

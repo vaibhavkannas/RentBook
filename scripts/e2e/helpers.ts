@@ -509,6 +509,7 @@ export interface PwPage {
   waitForFunction(expression: string, options?: { timeout?: number }): Promise<unknown>;
   waitForLoadState(state?: "load" | "domcontentloaded" | "networkidle", options?: { timeout?: number }): Promise<void>;
   screenshot(options: { path: string; fullPage?: boolean }): Promise<unknown>;
+  setViewportSize(size: { width: number; height: number }): Promise<void>;
   on(event: "console", handler: (message: PwConsoleMessage) => void): void;
   on(event: "pageerror", handler: (error: Error) => void): void;
   close(): Promise<void>;

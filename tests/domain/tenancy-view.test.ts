@@ -94,19 +94,56 @@ describe("phoneHref", () => {
     expect(phoneHref("ask the neighbour")).toBeNull();
   });
   it("ignores everything that is not a digit, so hand-typed text cannot change the link", () => {
-    expect(phoneHref("9876543210;javascript:alert(1)")).toBe("tel:98765432101");
+    expect(phoneHref("9876543210;javascript:alert(1)")).toBe("tel:9876543210");
+    expect(phoneHref("98765x43210?body=1")).toBe("tel:98765432101");
+  });
+  it.each([
+    ["98765 43210 / 91234 56789", "tel:9876543210"],
+    ["98765 43210/91234 56789", "tel:9876543210"],
+    ["98765 43210, 91234 56789", "tel:9876543210"],
+    ["98765 43210; 91234 56789", "tel:9876543210"],
+    ["98765 43210 or 91234 56789", "tel:9876543210"],
+    ["98765 43210 OR 91234 56789", "tel:9876543210"],
+    ["+91 98765 43210, +91 91234 56789", "tel:+919876543210"],
+    ["98765 43210 / +91 91234 56789", "tel:9876543210"],
+  ])("links only the first of two numbers: %s", (phone, href) => {
+    expect(phoneHref(phone)).toBe(href);
+  });
+  it.each([
+    ["+91 98765 43210", "tel:+919876543210"],
+    ["(+91) 98765 43210", "tel:+919876543210"],
+    ["098765 43210", "tel:09876543210"],
+    ["0141-2345678", "tel:01412345678"],
+    ["98765-43210", "tel:9876543210"],
+    ["Mobile: +91 98765 43210", "tel:+919876543210"],
+  ])("takes the number as it is written in India: %s", (phone, href) => {
+    expect(phoneHref(phone)).toBe(href);
+  });
+  it("skips a part with no digits, and does not cut a word that only contains or", () => {
+    expect(phoneHref("home / 98765 43210")).toBe("tel:9876543210");
+    expect(phoneHref("+ / 98765 43210")).toBe("tel:9876543210");
+    expect(phoneHref("floor 98765 43210")).toBe("tel:9876543210");
+  });
+  it.each(["/", ",;", "or", "+", "ask / the neighbour"])("is null for %s", (junk) => {
+    expect(phoneHref(junk)).toBeNull();
   });
 });
 
 describe("lastUpdatedText", () => {
+  const NOW = new Date("2026-10-17T06:30:00Z");
+  it("shows the year once the time is in another year", () => {
+    expect(
+      lastUpdatedText({ updatedBy: "owner@example.com", updatedAt: "2026-10-05T04:30:00.000Z" }, new Date("2027-01-02T06:30:00Z")),
+    ).toMatch(/^owner@example\.com · 5 Oct 2026, 10:00\s?am$/i);
+  });
   it("shows who and when, in India time", () => {
-    expect(lastUpdatedText({ updatedBy: "owner@example.com", updatedAt: "2026-10-05T04:30:00.000Z" })).toMatch(
+    expect(lastUpdatedText({ updatedBy: "owner@example.com", updatedAt: "2026-10-05T04:30:00.000Z" }, NOW)).toMatch(
       /^owner@example\.com · 5 Oct.*10:00\s?am$/i,
     );
   });
   it("shows only who when there is no time, and only when when there is no name", () => {
     expect(lastUpdatedText({ updatedBy: "member@example.com", updatedAt: "" })).toBe("member@example.com");
-    expect(lastUpdatedText({ updatedBy: "", updatedAt: "2026-10-05T04:30:00.000Z" })).toMatch(/^5 Oct/);
+    expect(lastUpdatedText({ updatedBy: "", updatedAt: "2026-10-05T04:30:00.000Z" }, NOW)).toMatch(/^5 Oct/);
   });
   it("says so when neither was recorded", () => {
     expect(lastUpdatedText({ updatedBy: "", updatedAt: "" })).toBe("Not recorded");

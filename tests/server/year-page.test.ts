@@ -402,6 +402,23 @@ describe("the Year page when the Sheet cannot be read", () => {
   });
 });
 
+describe("an odd year or month in the address", () => {
+  it.each([
+    { year: "1999" },
+    { year: "2101" },
+    { year: "abc" },
+    { year: ["a", "b"] },
+    { month: "0999-05" },
+    { month: "9999-12" },
+    { year: "2101", month: "2101-01" },
+  ])("shows this year for %j", async (params) => {
+    const html = await render(params);
+    expect(html).toMatch(/<nav aria-label="Year"[\s\S]*?2026[\s\S]*?<\/nav>/);
+    expect(html).toContain('href="/?month=2026-08"');
+    expect(html).not.toMatch(/0999|9999|2101/);
+  });
+});
+
 describe("touch and accessibility", () => {
   it("gives every link of the page a 44 px target that answers a press, with a year or without", async () => {
     mocks.loadPageSnapshot.mockResolvedValue(snapshot({ rows: twoYears() }));

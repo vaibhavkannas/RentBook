@@ -3,12 +3,13 @@ import { z } from "zod";
 import { MAX_NAME_LENGTH } from "@/lib/domain/input-rules";
 import { ADVANCE_STATUSES, MAX_NOTES_LENGTH, MAX_PHONE_LENGTH } from "@/lib/domain/tenancy";
 import { TENANCY_LOG_ACTIONS } from "@/lib/domain/tenancy-log";
+import { parseYmKey } from "@/lib/domain/year-month";
 import { PAGE_OUT_OF_DATE_MESSAGE } from "@/lib/errors";
 import { isoDay, MAX_TEXT, safeText } from "./validators";
 
 // A custom issue (not a regex check), so the message is shown as it stands: the person never types a month, the page sends it.
 const monthString = z.string().superRefine((month, ctx) => {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (parseYmKey(month) === null) {
     ctx.addIssue({ code: "custom", message: "That month isn't valid. Open it again from the month screen." });
   }
 });

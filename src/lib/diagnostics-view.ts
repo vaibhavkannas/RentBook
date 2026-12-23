@@ -40,12 +40,11 @@ export type DiagnosticsInput = {
   realTitles: Partial<Record<TabKey, string | null>> | null;
   /** Where Set up is, with the month the person was looking at. */
   setupHref: string;
+  /** The moment the page is drawn, for the times it says: one in another year has its year. The clock when left out. */
+  now?: Date;
 };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-/** A time as the app shows one (India time), or the text as it is when it is not a time. */
-const when = (iso: string) => formatSavedAt(iso);
 
 const month = (key: string | null) => {
   const ym = key === null ? null : parseYmKey(key);
@@ -55,11 +54,11 @@ const month = (key: string | null) => {
 /** The most codes the Problems line names; the rest are counted. */
 const MAX_CODES = 6;
 
-function problemsLine(problems: DiagnosticsInput["problems"]): string {
+function problemsLine(problems: DiagnosticsInput["problems"], now?: Date): string {
   const total = (counts: Record<string, number>) => Object.values(counts).reduce((sum, count) => sum + count, 0);
   const errors = total(problems.error);
   const warnings = total(problems.warn);
-  const since = when(problems.since);
+  const since = formatSavedAt(problems.since, now);
   if (errors + warnings === 0) return `No problems logged since ${since}.`;
   const byCode = new Map<string, number>();
   for (const counts of [problems.warn, problems.error]) {
@@ -74,6 +73,8 @@ function problemsLine(problems: DiagnosticsInput["problems"]): string {
 
 export function diagnosticsRows(input: DiagnosticsInput): DiagnosticsSection[] {
   const { checks, facts, problems } = input;
+  /** A time as the app shows one (India time), or the text as it is when it is not a time. */
+  const when = (iso: string) => formatSavedAt(iso, input.now);
   const status = (id: string) => checks.find((check) => check.id === id)?.status ?? "skip";
   const okCount = checks.filter((check) => check.status === "ok").length;
 
@@ -170,7 +171,7 @@ export function diagnosticsRows(input: DiagnosticsInput): DiagnosticsSection[] {
   const problemsSection: DiagnosticsSection = {
     id: "problems",
     title: "Problems",
-    rows: [{ text: problemsLine(problems) }],
+    rows: [{ text: problemsLine(problems, input.now) }],
     note: "Each server instance counts on its own and starts from zero when it restarts.",
   };
 

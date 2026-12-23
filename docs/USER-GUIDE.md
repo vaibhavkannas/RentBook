@@ -1,6 +1,6 @@
 # RentBook user guide
 
-RentBook records the rent you receive for each part of your building in your own Google Sheet, from your phone. This guide is for the owner and for the people the owner added. If something goes wrong, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Names in bold are the words on the screen.
+RentBook records the rent you receive for each part of your building in your own Google Sheet, from your phone. This guide is for the owner and the people they added. If something goes wrong, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Names in bold are the words on the screen.
 
 ## Signing in
 
@@ -8,13 +8,13 @@ Open the app's address and tap **Sign in with Google**. Use the Google account t
 
 ## The month screen
 
-The title is the month on show. Tap the arrows or swipe to change month, or tap the title to pick one. **Today** comes back to this month. The bar at the bottom switches between **Month**, **Activity** and **More**. Above the portions, a summary card shows a ring and the amount received against what is due; a vacant portion adds nothing to what is due. Under it, **All**, **Unpaid**, **Paid** and **Vacant** narrow the list. Each portion is one line: a round mark, its name, who pays, the amount and a pill: **Paid**, **Pending**, **Overdue** or **Vacant**. **Overdue** is a card with no payment whose rent has counted as overdue (from the 6th, see below), shown in red; **Pending** is one not yet overdue, and the **Unpaid** chip lists both. Tap a line to open it: its facts, any notes and its buttons. A paid card also says when the amount was more or less than the usual rent. A change shows on the card at once and is confirmed with Google in the background; if Google fails, the card goes back and a message offers **Try again**. The screen refreshes itself when you return to the app after a minute or more, and says how old its figures are (**Updated just now**).
+The title is the month on show. Tap the arrows or swipe to change month, or tap the title to pick one. The round **This month** button comes back to this month. The bar at the bottom switches between **Month**, **Activity** and **More**. Above the portions, a summary card shows a ring and the amount received against what is due; a vacant portion adds nothing to what is due. Under it, **All**, **Unpaid**, **Paid** and **Vacant** narrow the list. Each portion is one line: a round mark, its name, who pays, the amount and a pill: **Paid**, **Pending**, **Overdue** or **Vacant**. **Overdue** is a card with no payment whose rent has counted as overdue (from the 6th, see below), shown in red; **Pending** is one not yet overdue, and the **Unpaid** chip lists both. Tap a line to open it: its facts, any notes and its buttons. A paid card also says when the amount was more or less than the usual rent. A change shows on the card at once and is confirmed with Google in the background; if Google fails, the card goes back and a message offers **Try again**. The screen refreshes itself when you return to the app after a minute or more, and says how old its figures are (**Updated just now**).
 
-**Needs attention** appears on this month only, when something is due: rent overdue, agreements that have ended or end within 60 days, and rent going up soon. With several things due it is one row (the count and the most pressing); tap it to open them, then tap one to see why. **Year at a glance** is a link under the summary. The Back button and the arrows on the other screens return to the month you were looking at. Under **More**, **Appearance** sets the colours: **Auto** follows your phone, **Light** and **Dark** override it, and the choice is remembered on this phone.
+**Needs attention** appears on this month only, when something is due: rent overdue, agreements that have ended or end within 60 days, and rent going up soon. With several things due it is one row (the count and the most pressing); tap it to open them, then tap one to see why. **Year at a glance** and **Overdue rent** are buttons in the summary card. The Back button and the arrows on the other screens return to the month you were looking at. Under **More**, **Appearance** sets the colours: **Auto** follows your phone, **Light** and **Dark** override it, and the choice is remembered on this phone.
 
 ## Logging a payment
 
-Tap **Log payment** on a **Pending** or **Overdue** card. The amount starts as the usual rent, the count is set for you, and **Date received** starts as today. Change them if needed, then tap **Save to Sheet**. The payment goes into your Schedule, and a line saying who logged it into the Payments Log.
+Tap **Log payment** on a **Pending** or **Overdue** card. The amount starts as the usual rent, the count is set for you, and **Date received** starts as today. Change them if needed, then tap **Save to Sheet**. The payment goes into your Schedule, and a line with who logged it goes into the Payments Log tab.
 
 The first payment of a new cycle starts with the portion's hike. Tap **Round to** or **Keep** if you agreed something else.
 
@@ -26,7 +26,7 @@ If the month already has a payment, RentBook says so and offers **Replace amount
 
 ## Tenant details and moving out
 
-On each card, **Details** (or **Add details**, when none are saved) opens the tenant page: phone, move-in date, agreement end, advance and notes. **Edit** changes them and **Save details** saves them. **Move out** records the day the tenant left and what happened to the advance; tap **Record move-out** to save. From the month after the move-out (or that month, if the tenant left on the 1st) the portion shows **Vacant**, and stays so until you add someone with **New tenant**. Past tenants are listed under the details.
+In each opened line, **Details** (or **Add details**, when none are saved) opens the tenant page: phone, move-in date, agreement end, advance and notes. **Edit** changes them and **Save details** saves them. **Move out** records the day the tenant left and what happened to the advance; tap **Record move-out** to save. From the month after the move-out (or that month, if the tenant left on the 1st) the portion shows **Vacant**, and stays so until you add someone with **New tenant**. Past tenants are listed under the details.
 
 **History** lists every change made in the app to a tenant's details, newest first, with who made it and when. A phone number or a note is only said to have changed. Changes typed straight into the Sheet are not listed.
 
@@ -36,7 +36,7 @@ On each card, **Details** (or **Add details**, when none are saved) opens the te
 
 ## Overdue rent, Year at a glance, and Agreements and hikes
 
-These three are under **More**, and only read your Sheet. Each opens with a summary card at the top.
+These three are under **More**, and only read your Sheet. Each opens with a summary card.
 
 **Overdue rent** lists who owes what, the most owed first, with each month behind it as a red chip you tap to open that month. Rent is due on the 1st and counts as overdue from the 6th, five days later. Only the current tenant counts. A month is overdue only when no payment is recorded for it, and it then owes the usual rent. A month with any payment recorded is never overdue, even if the amount is not the usual rent, for example an amount you agreed with the tenant. Vacant months, months paid ahead and the advance are never counted. A tenant who has left keeps showing until you record the move-out.
 

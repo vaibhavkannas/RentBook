@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Notice } from "@/components/ui/Notice";
 import type { MonthView, PortionCard } from "@/lib/domain/types";
-import { addMonths, parseYmKey, ymKey } from "@/lib/domain/year-month";
+import { parseYmKey } from "@/lib/domain/year-month";
 import { formatMonthTitle } from "@/lib/format";
 import { canSwitchHere } from "@/lib/month-window";
 import { applyOverlay, beginWrite, liveOverlay, rollbackWrite, savingIds, settleWrite, SETTLED_CAP_MS, type Overlay, type Writes } from "@/lib/optimistic";
@@ -15,7 +15,7 @@ import { watchForeground } from "@/lib/foreground-refresh";
 import { closeIfCurrent } from "@/lib/sheet-active";
 import { createRefreshStore } from "@/lib/refresh-status";
 import { cellsToFixNotice } from "@/lib/report-copy";
-import { monthFromAddress, monthHref, openMonth, sheetKey, shouldStartSwipe, swipeDirection } from "@/lib/month-nav";
+import { monthFromAddress, monthHref, neighbourMonth, openMonth, sheetKey, shouldStartSwipe, swipeDirection } from "@/lib/month-nav";
 import MonthPicker from "./MonthPicker";
 import MonthSummary from "./MonthSummary";
 import PaymentSheet, { type SheetMode } from "./PaymentSheet";
@@ -48,7 +48,7 @@ type Active =
 type Props = {
   /** The month the server rendered. */
   monthKey: string;
-  /** The current calendar month (India time), for the Today pill. */
+  /** The current calendar month (India time), for the This month button. */
   currentKey: string;
   /** Today, as the payment sheet's default date. */
   today: string;
@@ -130,6 +130,9 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
   const shownKey = pending ? target : selected;
   const shown = parseYmKey(shownKey)!;
   const title = formatMonthTitle(shown);
+  // Null at the first and the last month the app supports: the arrow is off, and a swipe goes nowhere.
+  const previousKey = neighbourMonth(shownKey, -1);
+  const nextKey = neighbourMonth(shownKey, 1);
   const atCurrent = shownKey === currentKey;
   const shownView = views[shownKey];
   const view = useMemo(() => (shownView ? applyOverlay(shownView, live, shownKey) : undefined), [shownView, live, shownKey]);
@@ -154,9 +157,9 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
     setActive({ nonce: opened.current, mode: "undo", portionId, card, monthKey, monthLabel: formatMonthTitle(parseYmKey(monthKey)!) });
   };
 
-  function go(key: string) {
+  function go(key: string | null) {
     setPickerOpen(false);
-    if (key === shownKey) return;
+    if (key === null || key === shownKey) return;
     if (canSwitchHere(views, key)) {
       setDirection(key > shownKey ? "next" : "prev");
       window.history.replaceState(null, "", monthHref(key, currentKey));
@@ -193,15 +196,15 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
     if (!start || start.ignore || dialogIsOpen()) return;
     const touch = event.changedTouches[0];
     const swipe = swipeDirection(touch.clientX - start.x, touch.clientY - start.y);
-    if (swipe) go(ymKey(addMonths(shown, swipe === "next" ? 1 : -1)));
+    if (swipe) go(swipe === "next" ? nextKey : previousKey);
   }
 
   return (
     <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {/* One line: the arrows round the title, and on the right the refresh button, or the way back to this month. It wraps rather than overlap on a very narrow screen. */}
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
+      {/* One line: the arrows round the title, and on the right the refresh button, or the way back to this month. Below 360 px it stays one line and the title breaks before the year. */}
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 max-[359px]:flex-nowrap">
         <nav aria-label="Month" className="flex min-w-0 items-center gap-1">
-          <IconButton framed label="Previous month" onClick={() => go(ymKey(addMonths(shown, -1)))}>
+          <IconButton framed label="Previous month" disabled={previousKey === null} onClick={() => go(previousKey)}>
             <Icon name="left" />
           </IconButton>
           <h1 className="min-w-0 font-display text-lg font-bold leading-tight">
@@ -216,7 +219,7 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
               <Icon name="down" className="size-3.5 shrink-0 text-muted" />
             </button>
           </h1>
-          <IconButton framed label="Next month" onClick={() => go(ymKey(addMonths(shown, 1)))}>
+          <IconButton framed label="Next month" disabled={nextKey === null} onClick={() => go(nextKey)}>
             <Icon name="right" />
           </IconButton>
         </nav>

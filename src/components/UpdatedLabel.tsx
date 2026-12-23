@@ -22,5 +22,12 @@ export default function UpdatedLabel({ store, renderedAt }: { store: RefreshStor
       clearInterval(every);
     };
   }, [renderedAt]);
-  return <span className="whitespace-nowrap"> · {updatedLabel(renderedAt, now, phase)}</span>;
+  // One piece with the dot before it, but on the narrowest phones (320 px), where the two do not fit beside the ring: there the
+  // line may break after the dot.
+  return (
+    <span className="whitespace-nowrap max-[359px]:whitespace-normal">
+      {" · "}
+      <span className="whitespace-nowrap">{updatedLabel(renderedAt, now, phase)}</span>
+    </span>
+  );
 }

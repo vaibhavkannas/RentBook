@@ -2,6 +2,7 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonthView } from "@/lib/domain/types";
+import { monthFromAddress } from "@/lib/month-nav";
 import { withSnapshotCache, type SheetsContext } from "@/lib/sheets/service";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, TOTAL_HEADER } from "../support/fixtures";
@@ -37,8 +38,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function render(month?: string) {
-  const page = (await Home({ searchParams: Promise.resolve(month ? { month } : {}) })) as ReactElement;
+async function render(month?: string | string[]) {
+  const page = (await Home({ searchParams: Promise.resolve(month === undefined ? {} : { month }) })) as ReactElement;
   renderToStaticMarkup(createElement(() => page));
   return seen.props!;
 }
@@ -63,6 +64,22 @@ describe("the home page's window of months", () => {
     expect(keys[0]).toBe("2024-03");
     expect(keys).toHaveLength(15);
     expect(props.monthKey).toBe("2024-03");
+  });
+
+  it("falls back to the current month for an address that names no month it supports", async () => {
+    for (const month of ["0999-05", "1999-12", "2101-01", "9999-12", "2026-13", "2026-00", "abc", "", ["a", "b"], []]) {
+      expect((await render(month)).monthKey, JSON.stringify(month)).toBe("2026-10");
+    }
+  });
+
+  it("opens the first and the last month it supports", async () => {
+    expect((await render("2000-01")).monthKey).toBe("2000-01");
+    expect((await render("2100-12")).monthKey).toBe("2100-12");
+  });
+
+  it("takes the first of several months in the address, as the screen's own reading of the address does", async () => {
+    expect((await render(["2026-01", "2026-02"])).monthKey).toBe("2026-01");
+    expect(monthFromAddress("?month=2026-01&month=2026-02", "2026-10")).toBe("2026-01");
   });
 
   it("reads the Sheet once for the whole window", async () => {

@@ -4,6 +4,7 @@ import ExitGuard from "@/components/ExitGuard";
 import LoadProblem from "@/components/LoadProblem";
 import MonthScreen from "@/components/MonthScreen";
 import { Page } from "@/components/ui/Page";
+import { monthParam } from "@/lib/app-nav";
 import { attentionFor } from "@/lib/attention";
 import type { MonthView } from "@/lib/domain/types";
 import { currentYm, parseYmKey, todayIso, ymKey } from "@/lib/domain/year-month";
@@ -21,7 +22,7 @@ export const maxDuration = 15;
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string | string[] }>;
 }) {
   const viewer = await getViewer();
   if (!viewer) redirect("/signin");
@@ -29,7 +30,8 @@ export default async function Home({
   const { month: param } = await searchParams;
   const now = new Date();
   const current = currentYm(now);
-  const month = (param ? parseYmKey(param) : null) ?? current;
+  // The first month the address names, as the screen reads it; the current one when it names none the app supports.
+  const month = parseYmKey(monthParam(param) ?? "") ?? current;
 
   let view: MonthView | null = null;
   let problem: string | null = null;

@@ -482,9 +482,9 @@ describe("Portion settings", () => {
     expect(link(html, "Back to More")?.attrs.href).toBe("/more?month=2026-09");
   });
 
-  it("takes a member back to the month screen: the settings are the owner's", async () => {
+  it("tells a member the settings are the owner's, and shows none of them", async () => {
     h.viewer = MEMBER;
-    await expect(SettingsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/");
+    expect(pageText(await settings())).toBe("Portion settings Portion settings are for the owner. If something needs changing, ask the owner.");
   });
 
   it("sends a person who is not signed in to sign in", async () => {

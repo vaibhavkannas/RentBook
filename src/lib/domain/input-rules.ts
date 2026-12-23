@@ -1,5 +1,7 @@
 import { validation } from "@/lib/errors";
-import { isValidIsoDay } from "./year-month";
+import { FIRST_YEAR, isValidIsoDay, LAST_YEAR } from "./year-month";
+
+export { FIRST_YEAR, LAST_YEAR };
 
 /**
  * Rules for the text and dates a person types, kept free of server code so the browser can use them too.
@@ -8,10 +10,6 @@ import { isValidIsoDay } from "./year-month";
 
 /** The longest a tenant's or a portion's name may be. */
 export const MAX_NAME_LENGTH = 60;
-
-/** The earliest and latest year a date the app takes may be in. Anything else is a typing slip. */
-export const FIRST_YEAR = 2000;
-export const LAST_YEAR = 2100;
 
 /**
  * Control characters: the C0 range, delete, the C1 range, and the line and paragraph separators. Letters, digits,

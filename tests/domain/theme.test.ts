@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adoptStoredTheme, applyThemeColor, chooseTheme, dataTheme, parseTheme, themeColorFor, themeCookie, type ThemeEnv } from "@/lib/theme";
+import { adoptStoredTheme, applyThemeColor, chooseTheme, dataTheme, parseTheme, themeColorFor, themeCookie, THEMES, type ThemeEnv } from "@/lib/theme";
 import { BRAND } from "@/lib/brand";
 
 /** A page, a cookie jar and a storage that can be taken away, as small fakes. */
@@ -99,27 +99,25 @@ describe("adoptStoredTheme", () => {
 });
 
 describe("the browser bar colour", () => {
-  it("follows the phone in Auto, and the chosen Appearance in Light and Dark", () => {
-    expect(themeColorFor("auto")).toEqual([
-      { media: "(prefers-color-scheme: light)", color: BRAND.colors.accent },
-      { media: "(prefers-color-scheme: dark)", color: BRAND.colors.backgroundDark },
-    ]);
-    expect(themeColorFor("light")).toBe(BRAND.colors.accent);
-    expect(themeColorFor("dark")).toBe(BRAND.colors.backgroundDark);
+  const LIGHT = "(prefers-color-scheme: light)";
+  const DARK = "(prefers-color-scheme: dark)";
+  const { accent, backgroundDark } = BRAND.colors;
+
+  it("follows the phone in Auto, and the chosen Appearance in Light and Dark, always as one tag for each scheme", () => {
+    expect(themeColorFor("auto")).toEqual([{ media: LIGHT, color: accent }, { media: DARK, color: backgroundDark }]);
+    expect(themeColorFor("light")).toEqual([{ media: LIGHT, color: accent }, { media: DARK, color: accent }]);
+    expect(themeColorFor("dark")).toEqual([{ media: LIGHT, color: backgroundDark }, { media: DARK, color: backgroundDark }]);
   });
 
-  it("is carried out on the page's own meta tags when the choice is made, and given back for Auto", () => {
-    const metas = [
-      { getAttribute: (n: string) => (n === "media" ? "(prefers-color-scheme: light)" : null), content: "#a", media: "(prefers-color-scheme: light)", dataset: {} as Record<string, string> },
-      { getAttribute: (n: string) => (n === "media" ? "(prefers-color-scheme: dark)" : null), content: "#b", media: "(prefers-color-scheme: dark)", dataset: {} as Record<string, string> },
-    ];
-    applyThemeColor(metas, "dark");
-    expect(metas.map((m) => [m.content, m.media])).toEqual([[BRAND.colors.backgroundDark, "all"], [BRAND.colors.backgroundDark, "all"]]);
-    applyThemeColor(metas, "auto");
-    expect(metas.map((m) => [m.content, m.media])).toEqual([
-      [BRAND.colors.accent, "(prefers-color-scheme: light)"],
-      [BRAND.colors.backgroundDark, "(prefers-color-scheme: dark)"],
-    ]);
+  it("is, after any choice on the page, what the server would draw for it, whatever choice the page was drawn with", () => {
+    for (const drawn of THEMES) {
+      // The tags as the server drew them, with the browser's own rule for `media`.
+      const metas = themeColorFor(drawn).map(({ media, color }) => ({ content: color, media, getAttribute: (name: string) => (name === "media" ? media : null) }));
+      for (const chosen of [...THEMES, ...[...THEMES].reverse()]) {
+        applyThemeColor(metas, chosen);
+        expect(metas.map((meta) => ({ media: meta.media, color: meta.content })), `${drawn}, then ${chosen}`).toEqual(themeColorFor(chosen));
+      }
+    }
   });
 });
 

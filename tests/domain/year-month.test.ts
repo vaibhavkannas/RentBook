@@ -29,6 +29,13 @@ describe("ymKey / parseYmKey", () => {
     expect(parseYmKey("2026-1")).toBeNull();
     expect(parseYmKey("Oct-26")).toBeNull();
   });
+  it("takes the first month of 2000 to the last of 2100, and no month outside them", () => {
+    expect(parseYmKey("2000-01")).toEqual({ year: 2000, month: 1 });
+    expect(parseYmKey("2100-12")).toEqual({ year: 2100, month: 12 });
+    for (const key of ["0999-05", "0000-01", "1999-12", "2101-01", "9999-12", "10000-01", "2026-00", "abc", ""]) {
+      expect(parseYmKey(key), key).toBeNull();
+    }
+  });
 });
 
 describe("compareYm / addMonths", () => {

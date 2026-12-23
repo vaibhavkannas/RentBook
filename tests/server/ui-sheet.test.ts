@@ -270,6 +270,19 @@ describe("UndoSheet on Sheet", () => {
 describe("MonthPicker on Sheet", () => {
   const out = html(createElement(MonthPicker, { shownKey: "2026-10", currentKey: "2026-10", onPick: () => {}, onClose: () => {} }));
 
+  it("switches its year arrows off at 2000 and 2100, and only there", () => {
+    const off = (shownKey: string, label: string) =>
+      new RegExp(`<button [^>]*\\bdisabled=""[^>]*aria-label="${label}"`).test(
+        html(createElement(MonthPicker, { shownKey, currentKey: "2026-10", onPick: () => {}, onClose: () => {} })),
+      );
+    expect(off("2100-03", "Next year")).toBe(true);
+    expect(off("2100-03", "Previous year")).toBe(false);
+    expect(off("2099-12", "Next year")).toBe(false);
+    expect(off("2000-12", "Previous year")).toBe(true);
+    expect(off("2000-12", "Next year")).toBe(false);
+    expect(off("2001-01", "Previous year")).toBe(false);
+  });
+
   it("is a modal dialog named Choose month, with a title for screen readers", () => {
     expect(out).toContain('role="dialog"');
     const labelledBy = /role="dialog"[^>]*aria-labelledby="([^"]+)"/.exec(out)?.[1];

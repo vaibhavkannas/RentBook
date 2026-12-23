@@ -71,6 +71,19 @@ describe("the month screen", () => {
     expect(render("2026-10")).toContain('aria-label="Refresh"');
   });
 
+  it("switches an arrow off at the first and the last month the app supports, and only there", () => {
+    // The class list holds "disabled:opacity-60", so only a real disabled attribute counts.
+    const off = (monthKey: string, label: string) =>
+      new RegExp(`<button [^>]*\\bdisabled=""[^>]*aria-label="${label}"`).test(render(monthKey, { views: {} }));
+    expect(off("2100-12", "Next month")).toBe(true);
+    expect(off("2100-12", "Previous month")).toBe(false);
+    expect(off("2100-11", "Next month")).toBe(false);
+    expect(off("2000-01", "Previous month")).toBe(true);
+    expect(off("2000-01", "Next month")).toBe(false);
+    expect(off("2000-02", "Previous month")).toBe(false);
+    expect(off("2026-10", "Next month") || off("2026-10", "Previous month")).toBe(false);
+  });
+
   it("puts the arrows, the title and the refresh button on one line, the button last", () => {
     const html = render("2026-10");
     const line = html.match(/<div class="mb-1 flex flex-wrap items-center justify-between[^"]*">([\s\S]*?)<\/div>\s*<p role="status"/)?.[1] ?? "";
@@ -86,7 +99,7 @@ describe("the month screen", () => {
 
   it("says how fresh the figures are, in the summary's meta line", () => {
     const summary = render("2026-10").match(/<section aria-label="Month summary"[\s\S]*?<\/section>/)![0];
-    expect(summary).toMatch(/portions paid<span class="whitespace-nowrap"> · (<!-- -->)?Updated just now<\/span>/);
+    expect(summary).toMatch(/portions paid<span class="whitespace-nowrap max-\[359px\]:whitespace-normal"> · <span class="whitespace-nowrap">Updated just now<\/span><\/span>/);
   });
 
   it("shows only the problem, with the arrows, when the Sheet could not be read", () => {

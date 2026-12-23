@@ -5,7 +5,7 @@ import { addMonths, compareYm, parseYmKey, ymKey } from "@/lib/domain/year-month
 
 /**
  * The months the month screen carries, so that moving between them needs no request: from a year back to a quarter ahead,
- * counted from the current month. The month the address asks for is added when it lies outside, so the page always has the
+ * counted from the current month, less any month outside the years the app supports. The month the address asks for is added when it lies outside, so the page always has the
  * view it was asked for. Every view is derived from the one snapshot the page already read, so a wider window costs no
  * further read of the Sheet. Pure on purpose, so the window can be tested.
  */
@@ -18,7 +18,7 @@ export function monthWindow(current: YearMonth, requested: YearMonth): string[] 
     addMonths(current, index - WINDOW_BEFORE),
   );
   if (!months.some((month) => compareYm(month, requested) === 0)) months.push(requested);
-  return months.sort(compareYm).map(ymKey);
+  return months.sort(compareYm).map(ymKey).filter((key) => parseYmKey(key) !== null);
 }
 
 /** Whether the page carries the month, so a switch to it can happen on the spot. Anything else is a navigation to the server. */

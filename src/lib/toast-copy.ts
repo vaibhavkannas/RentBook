@@ -1,5 +1,5 @@
 import { firstVacantMonth } from "@/lib/domain/vacancy";
-import { formatMonthTitle, formatRupees } from "@/lib/format";
+import { formatDay, formatMonthTitle, formatRupees } from "@/lib/format";
 import { listWords } from "@/lib/setup-checks";
 
 /**
@@ -48,9 +48,13 @@ export function prepareToastText(created: readonly string[], filled: readonly st
 /** After tenancy details were added or edited. */
 export const DETAILS_SAVED_TOAST = "Details saved";
 
-/** After a move-out: who, and from which month the portion is vacant (the month of the day if it is the 1st, else the next). */
-export function moveOutToastText(tenant: string, portion: string, moveOut: string): string {
-  return `${tenant} has moved out. ${portion} is vacant from ${formatMonthTitle(firstVacantMonth(moveOut))}.`;
+/**
+ * After a move-out: who, and from which month the portion is vacant (the month of the day if it is the 1st, else the next). A
+ * day after `today` (YYYY-MM-DD, India) has not come yet, so the tenant will move out on it.
+ */
+export function moveOutToastText(tenant: string, portion: string, moveOut: string, today: string): string {
+  const who = moveOut > today ? `${tenant} will move out on ${formatDay(moveOut)}.` : `${tenant} has moved out.`;
+  return `${who} ${portion} is vacant from ${formatMonthTitle(firstVacantMonth(moveOut))}.`;
 }
 
 /** A payment the sheet saved, as far as its toast is concerned. */

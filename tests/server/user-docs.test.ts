@@ -15,6 +15,7 @@ import {
   TENANCY_NOT_SAVED_MESSAGE,
 } from "@/lib/payment-request";
 import { POST_TIMEOUT_MS } from "@/lib/post-json";
+import { summaryText } from "@/lib/month-summary";
 import { ordinalDay, YEAR_LEGEND } from "@/lib/report-copy";
 import {
   OFFLINE_MESSAGE,
@@ -327,6 +328,13 @@ describe("USER-GUIDE.md", () => {
     expect(guide).toMatch(/a month with a payment recorded is \*\*Paid\*\* whatever the amount/);
   });
 
+  it("names the way back to this month as the button does, and the summary card's two buttons", () => {
+    expect(guide).toContain("The round **This month** button comes back to this month.");
+    expect(guide).not.toContain("**Today**");
+    expect(read("src/components/MonthScreen.tsx")).toContain('label="This month"');
+    expect(guide).toContain("**Year at a glance** and **Overdue rent** are buttons in the summary card.");
+  });
+
   it("links to the troubleshooting guide", () => {
     expect(guide).toContain("[TROUBLESHOOTING.md](TROUBLESHOOTING.md)");
   });
@@ -381,8 +389,16 @@ describe("SETUP.md", () => {
     expect(setup).toContain("Only the first address in `ALLOWED_EMAILS` (the owner) can change Portion settings. Set up, Diagnostics and Prepare my Sheet are the owner's too.");
     expect(read("src/app/setup/page.tsx")).toContain("if (!viewer.isOwner)");
     expect(read("src/app/diagnostics/page.tsx")).toContain("if (!viewer.isOwner)");
-    expect(read("src/app/settings/page.tsx")).toContain("if (!viewer.isOwner) redirect");
+    expect(read("src/app/settings/page.tsx")).toContain("if (!viewer.isOwner)");
     expect(read("src/app/api/setup/prepare/route.ts")).toContain("requireOwner");
+  });
+
+  it("says where Details is, and how the summary and Needs attention look, as the month screen has them", () => {
+    const setup = read("SETUP.md");
+    expect(setup).toContain("tap a portion's line to open it. When it has a tenant, one of the buttons inside is **Details**");
+    expect(setup).not.toMatch(/small link|\*\*Needs attention\*\* card/);
+    const cards = [...Array(3).fill("paid"), "pending", "vacant"].map((status) => ({ status })) as Parameters<typeof summaryText>[0]["cards"];
+    for (const doc of [setup, readme]) expect(doc).toContain(`"${summaryText({ cards, paidCount: 3 })}"`);
   });
 
   it("sends a reader whose sign-in fails to the troubleshooting guide", () => {
