@@ -76,10 +76,17 @@ export function applyChange(card: PortionCard, change: Change): PortionCard {
  * One change on its way. Once it is answered (`saving` false) it waits to be replaced by the server's own data: `settledSeq` is the
  * logical time the write was confirmed (see refresh-clock.ts) and `settledAt` the clock time, for the hard cap.
  */
-export type WriteEntry = { change: Change; saving: boolean; settledSeq: number; settledAt: number };
+export type WriteEntry = {
+  change: Change;
+  saving: boolean;
+  settledSeq: number;
+  settledAt: number;
+  /** No answer said whether it saved: the card says so until the data that is asked for next shows which. */
+  unsure?: boolean;
+};
 export type Overlay = Record<string, WriteEntry>;
 
-/** How long a confirmed change may wait for data that contains it, at most, before it is let go. */
+/** How long an answered change may lie on data that arrived after the answer and may not contain it, at most, before it is let go. */
 export const SETTLED_CAP_MS = 6000;
 
 const keyOf = (monthKey: string, portionId: string) => `${monthKey}|${portionId}`;
@@ -89,11 +96,14 @@ export function beginWrite(overlay: Overlay, monthKey: string, change: Change): 
   return { ...overlay, [keyOf(monthKey, change.portionId)]: { change, saving: true, settledSeq: 0, settledAt: 0 } };
 }
 
-/** The request was answered and saved: the "Saving" mark goes, and the change waits for data that was asked for after this. */
-export function settleWrite(overlay: Overlay, monthKey: string, portionId: string, seq: number, now: number): Overlay {
+/**
+ * The request was answered and saved: the "Saving" mark goes, and the change waits for data that was asked for after this. With
+ * `unsure` nothing said whether it saved: the change waits in the same way, marked, because it may have.
+ */
+export function settleWrite(overlay: Overlay, monthKey: string, portionId: string, seq: number, now: number, unsure = false): Overlay {
   const key = keyOf(monthKey, portionId);
   const entry = overlay[key];
-  return entry ? { ...overlay, [key]: { ...entry, saving: false, settledSeq: seq, settledAt: now } } : overlay;
+  return entry ? { ...overlay, [key]: { ...entry, saving: false, settledSeq: seq, settledAt: now, ...(unsure ? { unsure } : {}) } } : overlay;
 }
 
 /** The request failed: the card goes back to what the server had. */
@@ -108,23 +118,30 @@ export function rollbackWrite(overlay: Overlay, monthKey: string, portionId: str
 /**
  * What is still on its way. A change that is saving stays. A change that was answered stays until data arrives that was asked for
  * after the answer (`arrivedSeq` is the logical time of the newest such data: a load asked for earlier cannot contain the write,
- * so it must not undo it), or until SETTLED_CAP_MS have passed, so a change cannot outlive a load that never comes.
+ * so it must not undo it). `landedAt` is when any data last arrived: once some has since the answer, a change that is still here
+ * after SETTLED_CAP_MS is let go, in case the numbers were mixed up. While none has (no connection), the data under the change is
+ * older than the change for certain, so it stays.
  */
-export function liveOverlay(overlay: Overlay, arrivedSeq: number, now: number): Overlay {
+export function liveOverlay(overlay: Overlay, arrivedSeq: number, now: number, landedAt = now): Overlay {
   const kept = Object.entries(overlay).filter(
-    ([, entry]) => entry.saving || (arrivedSeq <= entry.settledSeq && now - entry.settledAt < SETTLED_CAP_MS),
+    ([, entry]) =>
+      entry.saving || (arrivedSeq <= entry.settledSeq && (landedAt <= entry.settledAt || now - entry.settledAt < SETTLED_CAP_MS)),
   );
   return kept.length === Object.keys(overlay).length ? overlay : Object.fromEntries(kept);
 }
 
-/** The ids of a month's portions whose change is not confirmed yet. */
-export function savingIds(overlay: Overlay, monthKey: string): Set<string> {
-  return new Set(
+const idsWhere = (overlay: Overlay, monthKey: string, test: (entry: WriteEntry) => boolean) =>
+  new Set(
     Object.entries(overlay)
-      .filter(([key, entry]) => entry.saving && key.startsWith(`${monthKey}|`))
+      .filter(([key, entry]) => key.startsWith(`${monthKey}|`) && test(entry))
       .map(([, entry]) => entry.change.portionId),
   );
-}
+
+/** The ids of a month's portions whose change is not answered yet. */
+export const savingIds = (overlay: Overlay, monthKey: string): Set<string> => idsWhere(overlay, monthKey, (entry) => entry.saving);
+
+/** The ids of a month's portions whose change may or may not have saved. */
+export const unsureIds = (overlay: Overlay, monthKey: string): Set<string> => idsWhere(overlay, monthKey, (entry) => entry.unsure === true);
 
 /**
  * The month as it will be once its changes are saved: the cards changed, and the figures worked out from them as the server
@@ -147,8 +164,10 @@ export function applyOverlay(view: MonthView, overlay: Overlay, monthKey: string
 export type Writes = {
   begin(monthKey: string, change: Change): void;
   settle(monthKey: string, portionId: string): void;
+  /** Nothing said whether the change saved: it stays on the card, marked, until the page has loaded again. */
+  unsure(monthKey: string, portionId: string): void;
   rollback(monthKey: string, portionId: string): void;
-  /** Whether a change to the portion is still on its way: a second one is not started. */
+  /** Whether a change to the portion is still on its way, or may have saved: a second one is not started. */
   busy(monthKey: string, portionId: string): boolean;
   /** The sheet is about to load the page again: the clock takes the time of the load, so a late load cannot undo a newer write. */
   noteRefresh(): void;

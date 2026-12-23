@@ -18,17 +18,26 @@ export type ToastState = { id: number; text: string; action?: ToastAction } | nu
 export function createToastStore(onChange: (toast: ToastState) => void, duration = TOAST_MS, actionDuration = ACTION_TOAST_MS) {
   let id = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let current: ToastState = null;
+  const change = (toast: ToastState) => {
+    current = toast;
+    onChange(toast);
+  };
   return {
     show(text: string, action?: ToastAction) {
       clearTimeout(timer);
       id += 1;
-      onChange(action ? { id, text, action } : { id, text });
-      timer = setTimeout(() => onChange(null), action ? actionDuration : duration);
+      change(action ? { id, text, action } : { id, text });
+      timer = setTimeout(() => change(null), action ? actionDuration : duration);
     },
     /** Takes the toast away now (the action was pressed). */
     hide() {
       clearTimeout(timer);
-      onChange(null);
+      change(null);
+    },
+    /** Takes away what the toast offers and leaves its words: the screen that would have carried the action out has gone. */
+    dropAction() {
+      if (current?.action) change({ id: current.id, text: current.text });
     },
     dispose() {
       clearTimeout(timer);

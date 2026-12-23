@@ -8,7 +8,8 @@ import { withoutComments } from "../support/source-scan";
 // The sheets change the card at once and send the request through the code they always used. They are read for their order
 // (the card changes before the request, a failure puts it back, Replace, the far-amount yes, the log retry and the history
 // settling all go the way they went) and rendered with the screen's hooks in hand. What each answer means is tested in
-// tests/domain/write-flow.test.ts and the card's life in tests/domain/optimistic.test.ts.
+// tests/domain/write-flow.test.ts, the card's life in tests/domain/optimistic.test.ts, and what a person sees of
+// all this (the toasts' Undo, Check and Try again, the two warnings, focus) in tests/server/month-screen-live.test.ts.
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
@@ -20,7 +21,7 @@ import PaymentSheet from "@/components/PaymentSheet";
 import UndoSheet from "@/components/UndoSheet";
 
 const read = (name: string) => withoutComments(readFileSync(new URL(`../../src/components/${name}`, import.meta.url), "utf8"));
-const writes = { begin: vi.fn(), settle: vi.fn(), rollback: vi.fn(), busy: vi.fn(() => false), noteRefresh: vi.fn() };
+const writes = { begin: vi.fn(), settle: vi.fn(), unsure: vi.fn(), rollback: vi.fn(), busy: vi.fn(() => false), noteRefresh: vi.fn() };
 
 const pending: PortionCard = {
   portionId: "p1",
@@ -72,14 +73,9 @@ describe("PaymentSheet with the screen's hooks", () => {
     expect(sheet).toMatch(/setNotice\(\{ retryToken: outcome\.retryToken, tenancyNotSaved: outcome\.tenancyNotSaved \}\);\s*return parking\.reopen\(\);/);
   });
 
-  it("keeps the log retry, the history settling and the far amount's yes as they were", () => {
+  it("keeps the log retry, and the history settling as they were", () => {
     expect(sheet).toMatch(/sendJson<ApiBody>\("\/api\/payments\/log-retry", \{ token: notice\.retryToken \}\)/);
     expect(sheet).toMatch(/void settleHistory\(body\)\.then\(\(ok\) => ok \|\| toast\.show\(HISTORY_NOT_SAVED\)\)/);
-    expect(sheet).toMatch(/onClick=\{\(\) => submit\(false, true\)\}/);
-  });
-
-  it("offers Undo on the toast of a payment that was logged, and of no other", () => {
-    expect(sheet).toMatch(/mode === "log" && onUndo \? \{ label: "Undo", onPress: \(\) => onUndo\(portionId\) \} : undefined/);
   });
 
   it("works without the hooks: then it changes nothing on the screen and waits for the answer, as it always did", () => {
@@ -146,7 +142,7 @@ describe("the month screen", () => {
   });
 
   it("shows the change on the cards and the summary from one overlay, and drops it when the server's data arrives", () => {
-    expect(screen).toMatch(/liveOverlay\(overlay, clockState\.arrivedSeq, clockState\.now\)/);
+    expect(screen).toMatch(/liveOverlay\(overlay, clockState\.arrivedSeq, clockState\.now, clockState\.landedAt\)/);
     expect(screen).toMatch(/applyOverlay\(shownView, live, shownKey\)/);
   });
 });
@@ -158,8 +154,6 @@ describe("a save answered after its sheet is gone", () => {
       expect(code, name).toMatch(/const alive = useRef\(true\)/);
       expect(code, name).toMatch(/if \(!alive\.current && step\.kind !== "saved"\) \{\s*return publishAway\(/);
       expect(code, name).toMatch(/writes\?\.busy\(monthKey, /);
-      // when the request may have saved, the words say check first, so a look at the Sheet is offered and not a second try
-      expect(code, name).toMatch(/step\.refresh \? \{ label: "Check", onPress: hooks\.refresh \} : \{ label: "Try again"/);
     }
     expect(read("PaymentSheet.tsx")).toMatch(/if \(!alive\.current\) return publishAway\(paymentOutcomeAway\(step/);
     expect(read("UndoSheet.tsx")).toMatch(/body\.logWritten === false && !alive\.current/);
@@ -180,7 +174,7 @@ describe("the loads and the writes of the month screen share one clock", () => {
     expect(screen).toMatch(/clock\.startLoad\(\);\s*startQuietRefresh/);
     expect(screen).toMatch(/onStart=\{clock\.startLoad\}/);
     // the write's number is taken outside the state updater, which React may run after the next load has taken its own
-    expect(screen).toMatch(/const seq = clock\.confirmWrite\(\);[\s\S]*?setOverlay\(\(o\) => settleWrite\(o, month, portionId, seq, at\)\)/);
+    expect(screen).toMatch(/const seq = clock\.confirmWrite\(\);[\s\S]*?setOverlay\(\(o\) => settleWrite\(o, month, portionId, seq, at, unsure\)\)/);
     expect(screen).toMatch(/noteRefresh: \(\) => void clock\.startLoad\(\)/);
     expect(screen).toMatch(/useEffect\(\(\) => clock\.arrive\(\), \[views, clock\]\)/);
     for (const name of ["PaymentSheet.tsx", "UndoSheet.tsx"]) expect(read(name), name).toMatch(/writes\?\.noteRefresh\(\);\s*router\.refresh\(\);/);

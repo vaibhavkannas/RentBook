@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createToastStore, type ToastAction, type ToastState } from "@/lib/toast";
 
-type ToastApi = { show: (text: string, action?: ToastAction) => void };
+type ToastApi = { show: (text: string, action?: ToastAction) => void; dropAction: () => void };
 
 const ToastContext = createContext<ToastApi | null>(null);
 
@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
   const [toast, setToast] = useState<ToastState>(null);
   const [store] = useState(() => createToastStore(setToast));
   useEffect(() => () => store.dispose(), [store]);
-  const api = useMemo<ToastApi>(() => ({ show: store.show }), [store]);
+  const api = useMemo<ToastApi>(() => ({ show: store.show, dropAction: store.dropAction }), [store]);
   const press = (action: ToastAction) => {
     store.hide();
     action.onPress();
@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
   );
 }
 
-const NOBODY: ToastApi = { show: () => {} };
+const NOBODY: ToastApi = { show: () => {}, dropAction: () => {} };
 
 /** `show(text)` puts a toast on the screen. It does nothing outside the provider, so a server render or a test works. */
 export function useToast(): ToastApi {

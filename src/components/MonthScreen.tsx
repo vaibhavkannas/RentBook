@@ -4,13 +4,15 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode, type TouchEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { useToast } from "@/components/ui/Toast";
 import type { MonthView, PortionCard } from "@/lib/domain/types";
 import { addMonths, parseYmKey, ymKey } from "@/lib/domain/year-month";
 import { formatMonthTitle } from "@/lib/format";
 import { canSwitchHere } from "@/lib/month-window";
-import { applyOverlay, beginWrite, liveOverlay, rollbackWrite, savingIds, settleWrite, SETTLED_CAP_MS, type Overlay, type Writes } from "@/lib/optimistic";
+import { applyOverlay, beginWrite, liveOverlay, rollbackWrite, savingIds, settleWrite, SETTLED_CAP_MS, unsureIds, type Overlay, type Writes } from "@/lib/optimistic";
 import { createRefreshClock } from "@/lib/refresh-clock";
 import { watchForeground } from "@/lib/foreground-refresh";
+import { safeRefresh } from "@/lib/safe-refresh";
 import { closeIfCurrent } from "@/lib/sheet-active";
 import { createRefreshStore } from "@/lib/refresh-status";
 import { monthFromAddress, monthHref, openMonth, sheetKey, shouldStartSwipe, swipeDirection } from "@/lib/month-nav";
@@ -18,13 +20,16 @@ import MonthPicker from "./MonthPicker";
 import MonthSummary from "./MonthSummary";
 import PaymentSheet, { type SheetMode } from "./PaymentSheet";
 import PortionBoard from "./PortionBoard";
-import type { RowAction } from "./PortionRow";
+import { rowButtonId, type RowAction } from "./PortionRow";
 import RefreshButton from "./RefreshButton";
 import UndoSheet from "./UndoSheet";
 import UpdatedLabel from "./UpdatedLabel";
 
 /** Sent on the window when the month screen has replaced the address itself. */
 const ADDRESS_CHANGED = "rentbook:address-changed";
+
+/** Said when Undo is pressed on a toast and the payment it was about can no longer be undone. */
+const UNDO_GONE_MESSAGE = "That payment can't be undone any more. Look at its card.";
 
 function subscribeToAddress(onChange: () => void) {
   window.addEventListener("popstate", onChange);
@@ -70,6 +75,7 @@ type Props = {
  */
 export default function MonthScreen({ monthKey, currentKey, today, renderedAt, views, attention, problem }: Props) {
   const router = useRouter();
+  const toast = useToast();
   const [pending, startTransition] = useTransition();
   const [target, setTarget] = useState(monthKey);
   const [direction, setDirection] = useState<"next" | "prev" | null>(null);
@@ -82,10 +88,16 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
   const [clock] = useState(createRefreshClock);
   const clockState = useSyncExternalStore(clock.subscribe, clock.getState, clock.getState);
   // Back in the foreground after a while: load the page again without a sound, so the figures are not old (see foreground-refresh).
-  useEffect(() => watchForeground(document, () => {
-      clock.startLoad();
-      startQuietRefresh(() => router.refresh());
-    }), [router, clock]);
+  useEffect(
+    () =>
+      watchForeground(document, () => {
+        safeRefresh(() => {
+          clock.startLoad();
+          startQuietRefresh(() => router.refresh());
+        });
+      }),
+    [router, clock],
+  );
   useEffect(() => () => refreshStore.dispose(), [refreshStore]);
   const opened = useRef(0);
   // Changes on their way to the Sheet: the cards show them at once (see src/lib/optimistic.ts). The data the screen has now is
@@ -93,22 +105,24 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
   const [overlay, setOverlay] = useState<Overlay>({});
   // New data from the server arrives as new views: the clock notes it (and which load it was).
   useEffect(() => clock.arrive(), [views, clock]);
-  const writes = useMemo<Writes>(
-    () => ({
+  const writes = useMemo<Writes>(() => {
+    const answered = (month: string, portionId: string, unsure: boolean) => {
+      // The write takes its number now, before the load that is asked for next takes its own. React may run the updater later.
+      const seq = clock.confirmWrite();
+      const at = clock.now();
+      setOverlay((o) => settleWrite(o, month, portionId, seq, at, unsure));
+    };
+    return {
       begin: (month, change) => setOverlay((o) => beginWrite(o, month, change)),
-      settle: (month, portionId) => {
-        // The write takes its number now, before the load that is asked for next takes its own. React may run the updater later.
-        const seq = clock.confirmWrite();
-        const at = clock.now();
-        setOverlay((o) => settleWrite(o, month, portionId, seq, at));
-      },
+      settle: (month, portionId) => answered(month, portionId, false),
+      unsure: (month, portionId) => answered(month, portionId, true),
       rollback: (month, portionId) => setOverlay((o) => rollbackWrite(o, month, portionId)),
       noteRefresh: () => void clock.startLoad(),
-      busy: (month, portionId) => savingIds(latestOverlay.current, month).has(portionId),
-    }),
-    [clock],
-  );
-  const live = useMemo(() => liveOverlay(overlay, clockState.arrivedSeq, clockState.now), [overlay, clockState]);
+      busy: (month, portionId) =>
+        savingIds(latestOverlay.current, month).has(portionId) || unsureIds(latestOverlay.current, month).has(portionId),
+    };
+  }, [clock]);
+  const live = useMemo(() => liveOverlay(overlay, clockState.arrivedSeq, clockState.now, clockState.landedAt), [overlay, clockState]);
   // A confirmed change waits for data that contains it, and is let go after the cap if none comes: look again then.
   useEffect(() => {
     if (!Object.values(overlay).some((entry) => !entry.saving)) return;
@@ -137,25 +151,43 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
   const shownView = views[shownKey];
   const view = useMemo(() => (shownView ? applyOverlay(shownView, live, shownKey) : undefined), [shownView, live, shownKey]);
   const saving = useMemo(() => savingIds(live, shownKey), [live, shownKey]);
+  const unsure = useMemo(() => unsureIds(live, shownKey), [live, shownKey]);
 
   /** The cards of a month as they are now, changes on their way included. */
   const cardsOf = (monthKey: string) => (views[monthKey] ? applyOverlay(views[monthKey], live, monthKey).cards : []);
   const openSheet = (action: RowAction | { mode: "new-tenant"; portionId: null }) => {
     // A second change to a portion whose change is on its way is not started.
-    if (action.portionId !== null && saving.has(action.portionId)) return;
+    if (action.portionId !== null && writes.busy(shownKey, action.portionId)) return;
     opened.current += 1;
     const base = { nonce: opened.current, monthKey: shownKey, monthLabel: title };
     setActive(action.mode === "undo" ? { ...base, mode: "undo", portionId: action.portionId, card: action.card } : { ...base, mode: action.mode, portionId: action.portionId });
   };
   /** A sheet closes itself, and only itself: a late answer of an earlier sheet must never close the one that is open now. */
   const closeSheet = useCallback((nonce: number) => setActive((now) => closeIfCurrent(now, nonce)), []);
-  /** Undo, offered on the toast of a payment that was logged: opens the undo sheet for the card as it is now. */
+  /** Undo, offered on the toast of a payment that was logged: opens the undo sheet for the card as it is when Undo is pressed. */
   const undoFromToast = (monthKey: string, portionId: string) => {
     const card = cardsOf(monthKey).find((c) => c.portionId === portionId);
-    if (!card || card.status !== "paid" || card.undoBlockedReason !== null) return;
+    if (!card || card.status !== "paid" || card.undoBlockedReason !== null) return toast.show(UNDO_GONE_MESSAGE);
     opened.current += 1;
     setActive({ nonce: opened.current, mode: "undo", portionId, card, monthKey, monthLabel: formatMonthTitle(parseYmKey(monthKey)!) });
   };
+
+  // A toast outlives the drawing it was shown from by seconds, so what it offers goes through this ref to the screen as it is by
+  // then: the payment it is about was still on its way when the sheet was drawn. When the screen has gone, the offer goes too.
+  const latestUndo = useRef<typeof undoFromToast | null>(null);
+  useEffect(() => {
+    latestUndo.current = undoFromToast;
+  });
+  const { dropAction } = toast;
+  useEffect(
+    () => () => {
+      latestUndo.current = null;
+      dropAction();
+    },
+    [dropAction],
+  );
+  /** Where focus goes when a sheet closes and the button that opened it is gone or locked: the row of its portion, else the title. */
+  const focusRow = (portionId: string) => document.getElementById(rowButtonId(portionId)) ?? titleRef.current;
 
   function go(key: string) {
     setPickerOpen(false);
@@ -263,6 +295,7 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
               cards={view.cards}
               defaultDate={today}
               saving={saving}
+              unsure={unsure}
               onAct={openSheet}
               onNewTenant={() => openSheet({ mode: "new-tenant", portionId: null })}
             />
@@ -279,6 +312,7 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
             card={active.card}
             onClose={() => closeSheet(active.nonce)}
             writes={writes}
+            returnFocus={focusRow}
           />
         ) : (
           <PaymentSheet
@@ -291,7 +325,8 @@ export default function MonthScreen({ monthKey, currentKey, today, renderedAt, v
             defaultDate={today}
             onClose={() => closeSheet(active.nonce)}
             writes={writes}
-            onUndo={(portionId) => undoFromToast(active.monthKey, portionId)}
+            undoOffer={(portionId) => latestUndo.current && (() => latestUndo.current?.(active.monthKey, portionId))}
+            returnFocus={focusRow}
           />
         ))}
 

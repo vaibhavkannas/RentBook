@@ -11,7 +11,8 @@ import {
   SLOW_HINT_MS,
   SOMETHING_WENT_WRONG_MESSAGE,
   TIMEOUT_MESSAGE,
-  UNDO_NO_CONFIRMATION,
+  SAVE_UNCONFIRMED,
+  UNDO_UNCONFIRMED,
   sendFailureMessage,
 } from "@/lib/request-copy";
 import { LOG_RETRY_UNCONFIRMED_MESSAGE } from "@/lib/payment-request";
@@ -38,7 +39,7 @@ describe("the texts for a request that got no answer", () => {
   });
 
   it("every text that sends a person to bring the screen up to date uses the one recovery phrase", () => {
-    for (const text of [TIMEOUT_MESSAGE, PAYMENT_NO_CONFIRMATION, UNDO_NO_CONFIRMATION, PREPARE_NO_CONFIRMATION, PORTION_NO_CONFIRMATION]) {
+    for (const text of [TIMEOUT_MESSAGE, PAYMENT_NO_CONFIRMATION, PREPARE_NO_CONFIRMATION, PORTION_NO_CONFIRMATION]) {
       expect(text.toLowerCase()).toContain(RELOAD_STEP);
       expect(text).not.toMatch(/refresh|reload/i);
     }
@@ -59,9 +60,9 @@ describe("the texts for a request that got no answer", () => {
     expect(PAYMENT_NO_CONFIRMATION).toBe(
       "Couldn't confirm that the save went through. Check your connection. Tap another tab at the bottom of the screen and come back, then check before trying again.",
     );
-    expect(UNDO_NO_CONFIRMATION).toBe(
-      "Couldn't confirm that the undo went through. Check your connection. Tap another tab at the bottom of the screen and come back, then check before trying again.",
-    );
+    // the month screen's own words: the card stays as it would be, and is what to check
+    expect(SAVE_UNCONFIRMED).toBe("Couldn't confirm that the save went through. Check the card before trying again.");
+    expect(UNDO_UNCONFIRMED).toBe("Couldn't confirm that the undo went through. Check the card before trying again.");
     expect(TENANCY_NO_CONFIRMATION).toBe(PAYMENT_NO_CONFIRMATION);
   });
 });

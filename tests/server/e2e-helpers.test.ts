@@ -444,7 +444,7 @@ describe("consoleProblem", () => {
 describe("CHECKS", () => {
   const names = CHECKS.map((check) => check.name);
 
-  it("are the sweep and the plan's fifteen journeys (and the three of the redesigned month screen, the Overdue state and the Appearance control) in the order they run, then the check of the longest names", () => {
+  it("are the sweep and the plan's fifteen journeys (and the three of the redesigned month screen, the Overdue state, the Appearance control and four of what a second tap, a second person or no connection does) in the order they run, then the check of the longest names", () => {
     expect(names).toEqual([
       "load-error",
       "sweep",
@@ -458,9 +458,13 @@ describe("CHECKS", () => {
       "overdue-state",
       "appearance",
       "save-error",
+      "toast-undo",
+      "double-taps",
       "two-sheets",
+      "no-connection",
       "log-existing",
       "undo",
+      "far-duplicate",
       "duplicate-replace",
       "new-tenant",
       "vacant",

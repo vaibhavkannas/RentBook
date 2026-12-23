@@ -59,9 +59,14 @@ export function mountMonth(monthKey: string, today: string) {
       if (!found) throw new Error(`No field ${label}`);
       return found;
     },
+    /** The clear cover that takes the second tap of a double tap, while it is on the page. */
+    tapGuard: () => page.body.all().find((element) => element.hasAttribute("data-tap-guard")) ?? null,
     has: (within: FakeElement, name: string | RegExp) => named(within, name) !== undefined,
     /** What has focus. */
     focused: () => page.activeElement,
+    /** Taps a button that shows an icon, by its label. */
+    pressIcon: (label: string) =>
+      act(async () => void send(box.all().find((element) => element.getAttribute("aria-label") === label)!, "click")),
     /** Taps a button; one that submits a form submits it. */
     press: async (within: FakeElement, name: string | RegExp) => {
       const button = named(within, name);

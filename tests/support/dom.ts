@@ -73,6 +73,8 @@ class FakeNode extends FakeTarget {
   removeChild(node: FakeNode) {
     this.childNodes.splice(this.childNodes.indexOf(node), 1);
     node.parentNode = null;
+    // What had focus has gone, so the page has it.
+    if (node.contains(this.ownerDocument.activeElement)) this.ownerDocument.activeElement = this.ownerDocument.body;
     return node;
   }
   contains(node: FakeNode | null) {
@@ -151,7 +153,8 @@ export class FakeElement extends FakeNode {
     this.attributes.delete(name);
   }
   focus() {
-    this.ownerDocument.activeElement = this;
+    // A locked button does not take focus, and neither does one that is not on the page.
+    if (!this.hasAttribute("disabled") && this.isConnected) this.ownerDocument.activeElement = this;
   }
   blur() {}
   closest() {
@@ -200,6 +203,9 @@ class FakeDocument extends FakeNode {
     node.nodeValue = text;
     return node;
   }
+  getElementById(id: string) {
+    return this.all().find((element) => element.getAttribute("id") === id) ?? null;
+  }
   /** The app looks for one thing in this way: the open dialog. */
   querySelector(selector: string) {
     return selector.includes("dialog") ? (this.all().find((element) => element.getAttribute("role") === "dialog") ?? null) : null;
@@ -215,20 +221,34 @@ page.documentElement.appendChild(page.body);
 page.activeElement = page.body;
 
 class FakeFrame {}
+const location = { search: "", href: "http://localhost/", protocol: "http:" };
 const view = Object.assign(new FakeTarget(), {
   document: page,
   Node: FakeNode,
   Element: FakeElement,
   HTMLElement: FakeElement,
   HTMLIFrameElement: FakeFrame,
-  location: { search: "", href: "http://localhost/", protocol: "http:" },
-  history: { replaceState() {} },
+  location,
+  history: {
+    replaceState(_state: unknown, _title: string, url: string) {
+      location.search = url.includes("?") ? url.slice(url.indexOf("?")) : "";
+    },
+  },
   getSelection: () => null,
   scrollTo() {},
 });
 page.defaultView = view;
 const { document, Node, Element, HTMLElement, HTMLIFrameElement } = view;
 Object.assign(globalThis, { window: Object.assign(view, { window: view }), document, Node, Element, HTMLElement, HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true });
+
+/** Tells the window something: that the connection has gone or is back. */
+export const tellWindow = (type: string) =>
+  view.dispatchEvent({ type, target: view, defaultPrevented: false });
+/** Hides the page or shows it again, as a phone does when the person switches apps. */
+export function setVisible(visible: boolean) {
+  page.visibilityState = visible ? "visible" : "hidden";
+  page.dispatchEvent({ type: "visibilitychange", target: page, defaultPrevented: false });
+}
 
 /** Sends an event of this type through the page to `target`: down from the window, then up again. */
 export function send(target: FakeElement, type: string): FakeEvent {
