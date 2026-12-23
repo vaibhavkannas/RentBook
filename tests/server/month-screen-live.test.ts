@@ -201,11 +201,12 @@ describe("a far amount in a month someone else has just logged", () => {
 describe("a save nobody can confirm", () => {
   const unclear: Array<[string, unknown[]]> = [
     ["no answer", []],
+    ["the server's own code for it", [{ ok: false, error: { code: "unconfirmed", message: "x" } }]],
     ["an answer that says so", [{ ok: false, error: { code: "unavailable", message: "x", details: { unconfirmed: true } } }]],
   ];
   it.each(unclear)("stays on the card, marked, and is looked up, not put back or tried again: %s", async (_what, given) => {
     await screen.draw(views());
-    answers = given;
+    answers = [...given];
     await log(P1);
     expect(screen.toast().textContent).toContain(SAVE_UNCONFIRMED);
     expect(screen.has(screen.toast(), "Try again")).toBe(false);
@@ -221,11 +222,13 @@ describe("a save nobody can confirm", () => {
     expect(screen.card(P1).textContent).not.toContain("Not confirmed");
   });
 
-  it("is the same for an undo", async () => {
+  it.each(unclear)("is the same for an undo: %s", async (_what, given) => {
     await screen.draw(views([2026, 10, [["Asha", 4, 5450]]]));
+    answers = [...given];
     await screen.press(screen.card(P1), "Undo");
     await screen.press(screen.sheet(), "Undo payment");
     expect(screen.toast().textContent).toContain(UNDO_UNCONFIRMED);
+    expect(screen.has(screen.toast(), "Try again")).toBe(false);
     expect(screen.card(P1).textContent).toContain("PendingNot confirmed");
     await screen.draw(views([2026, 10, [["Asha", 4, 5450]]]));
     expect(screen.card(P1).textContent).toContain("Paid");

@@ -33,15 +33,15 @@ export type PaymentStep =
 
 /**
  * What a request without a clear answer means: offline sent nothing, and any other lost answer may have saved. So may an answer
- * that says so (`unconfirmed`, on the error or in its details: the Sheet did not answer the write), and one of an error nobody
- * expected, which says nothing about how far it got.
+ * that says so (`unconfirmed`, as the error's code, on it or in its details: the Sheet did not answer the write), and one of an
+ * error nobody expected, which says nothing about how far it got.
  */
 function unclear(sent: SendResult<{ error?: ApiError }>, unconfirmed: string): { kind: "failed"; message: string; refresh: boolean } | null {
   if (sent.kind === "offline") return { kind: "failed", message: OFFLINE_MESSAGE, refresh: false };
   const maybe = { kind: "failed", message: unconfirmed, refresh: true } as const;
   if (sent.kind !== "answer") return maybe;
   const error = sent.body.error;
-  if (error?.unconfirmed === true || error?.details?.unconfirmed === true) return maybe;
+  if (error?.code === "unconfirmed" || error?.unconfirmed === true || error?.details?.unconfirmed === true) return maybe;
   return !error || (error.code === "internal" && error.details?.field === undefined) ? maybe : null;
 }
 

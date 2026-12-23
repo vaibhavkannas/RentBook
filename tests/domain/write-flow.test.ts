@@ -60,7 +60,7 @@ describe("a payment's answer", () => {
 
   it("may have saved when the answer says so, or when nobody expected the error and it says nothing of how far it got", () => {
     const maybe = { kind: "failed", message: SAVE_UNCONFIRMED, refresh: true };
-    for (const error of [{ code: "unavailable", message: "x", unconfirmed: true }, { code: "unavailable", message: "x", details: { unconfirmed: true } }, { code: "internal" }, undefined]) {
+    for (const error of [{ code: "unconfirmed", message: "x" }, { code: "unavailable", message: "x", unconfirmed: true }, { code: "unavailable", message: "x", details: { unconfirmed: true } }, { code: "internal" }, undefined]) {
       expect(classifyPayment(answer<PaymentAnswer>({ ok: false, error })), JSON.stringify(error)).toEqual(maybe);
       expect(classifyUndo(answer<UndoAnswer>({ ok: false, error })), JSON.stringify(error)).toEqual({ ...maybe, message: UNDO_UNCONFIRMED });
     }
