@@ -5,11 +5,13 @@ import {
   findEntryForMonth,
   findPriorEntry,
   hasLaterEntry,
+  hasLaterEntryOfTenant,
+  LATER_ENTRY_LOG_REASON,
   LATER_ENTRY_REASON,
 } from "@/lib/domain/month-view";
 import { nextCount, sumAmounts } from "@/lib/domain/rent-rules";
 import { occupancyFor } from "@/lib/domain/vacancy";
-import { MAX_RUPEES, type Tenancy, type TenancyFields } from "@/lib/domain/tenancy";
+import { MAX_RUPEES, sameTenantName, type Tenancy, type TenancyFields } from "@/lib/domain/tenancy";
 import { tenancyLogRows, type TenancyLogRow } from "@/lib/domain/tenancy-log";
 import type {
   MonthView,
@@ -495,6 +497,14 @@ async function logPaymentUnchecked(
     count = nextCount(prior.count, portion.cycleLength);
   } else {
     throw validation("This portion has no tenant yet. Enter a tenant name.", "newTenantName");
+  }
+
+  // A skipped month cannot take its number once the same tenant has a later payment: that one already has it, and the cycle (and
+  // its hike) would run one payment late from then on. This holds whatever the request asks for: a New tenant of the same name, or
+  // a Replace that starts the numbers again at 1 in front of that payment. A month that keeps the number it has is let through.
+  const keepsNumber = existing != null && sameTenantName(existing.tenant, tenant) && existing.count === count;
+  if (!keepsNumber && hasLaterEntryOfTenant(loaded.rows, portion.id, input.month, tenant)) {
+    throw conflict(LATER_ENTRY_LOG_REASON);
   }
 
   // The total's style (formula or typed value) is read from the row being written;

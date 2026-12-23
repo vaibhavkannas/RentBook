@@ -3,6 +3,8 @@ import {
   deriveMonthView,
   findPriorEntry,
   hasLaterEntry,
+  hasLaterEntryOfTenant,
+  LATER_ENTRY_LOG_REASON,
   LATER_ENTRY_REASON,
 } from "@/lib/domain/month-view";
 import { summarize, type Tenancy } from "@/lib/domain/tenancy";
@@ -132,6 +134,29 @@ describe("undoBlockedReason", () => {
     const rows = [rowFor(8, entry, 3), rowFor(9, entry, 4), rowFor(10, null, 5)];
     expect(hasLaterEntry(rows, "p1", { year: 2026, month: 9 })).toBe(false);
     expect(hasLaterEntry(rows, "p1", { year: 2026, month: 8 })).toBe(true);
+  });
+
+  it("logBlockedReason is on a pending card only when the portion's next entry is the same tenant's", () => {
+    const at = (later: typeof entry | null) =>
+      deriveMonthView([rowFor(8, entry, 3), rowFor(9, null, 4), rowFor(10, later, 5)], portions, { year: 2026, month: 9 }).cards[0];
+    expect(at({ ...entry, tenant: " asha ", count: 2 })).toMatchObject({ status: "pending", logBlockedReason: LATER_ENTRY_LOG_REASON });
+    for (const later of [null, { ...entry, tenant: "Zara" }]) expect(at(later)).not.toHaveProperty("logBlockedReason");
+  });
+
+  it("logBlockedReason is not on a paid card, or on the card of a portion with no earlier entry", () => {
+    const rows = [rowFor(8, null, 3), rowFor(9, entry, 4), rowFor(10, entry, 5)];
+    for (const month of [8, 9, 10]) expect(deriveMonthView(rows, portions, { year: 2026, month }).cards[0]).not.toHaveProperty("logBlockedReason");
+  });
+
+  it("hasLaterEntryOfTenant looks at the nearest later entry, whatever the order of the rows; a month's lower row wins", () => {
+    const zara = { ...entry, tenant: "Zara" };
+    const sep = { year: 2026, month: 9 };
+    // Zara is next: Asha's return in December cannot clash with Asha's September
+    expect(hasLaterEntryOfTenant([rowFor(12, entry, 3), rowFor(10, null, 4), rowFor(11, zara, 5)], "p1", sep, "Asha")).toBe(false);
+    expect(hasLaterEntryOfTenant([rowFor(12, zara, 3), rowFor(11, entry, 5)], "p1", sep, "ASHA")).toBe(true);
+    expect(hasLaterEntryOfTenant([rowFor(11, entry, 4), rowFor(11, zara, 5)], "p1", sep, "Asha")).toBe(false);
+    expect(hasLaterEntryOfTenant([rowFor(11, entry, 5), rowFor(11, zara, 4)], "p1", sep, "Asha")).toBe(true);
+    expect(hasLaterEntryOfTenant([rowFor(8, entry, 3), rowFor(9, entry, 4), rowFor(10, null, 5)], "p1", sep, "Asha")).toBe(false);
   });
 });
 

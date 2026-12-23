@@ -2,6 +2,7 @@ import path from "node:path";
 import { toActivityEntry } from "@/lib/activity-view";
 import { TABS } from "@/lib/app-nav";
 import { BRAND } from "@/lib/brand";
+import { LATER_ENTRY_LOG_REASON } from "@/lib/domain/month-view";
 import { lastDueMonth } from "@/lib/domain/rent-due";
 import { firstVacantMonth } from "@/lib/domain/vacancy";
 import { addDays, addMonths, currentYm, firstDayOf, todayIso, ymKey } from "@/lib/domain/year-month";
@@ -721,6 +722,40 @@ const twoSheets: Check = {
   },
 };
 
+// 6c. A skipped month, logged after a later one
+
+const lateMonth: Check = {
+  name: "late-month",
+  needs: ["two-sheets"],
+  async run(run) {
+    run.expectsHttpError();
+    const { beforeKey, title: monthTitle } = months(run);
+    const owner = (await run.actor("owner")).page;
+    const member = (await run.actor("member")).page;
+    const logButton = (page: PwPage) => card(page, P3).getByRole("button", { name: "Log payment", exact: true });
+    // P3 has no payment for the month before this one. The payment of this month is taken back, so that month can be logged.
+    await open(run, owner, "/");
+    await expand(owner, P3);
+    await tap(card(owner, P3).getByRole("button", { name: "Undo", exact: true }), `Undo on ${P3}`);
+    await tap(dialog(owner).getByRole("button", { name: "Undo payment", exact: true }), "Undo payment");
+    await toast(owner, undoToastText(P3));
+    await open(run, member, `/?month=${beforeKey}`);
+    const sheet = await openLog(member, P3);
+    // Meanwhile the owner logs this month, so the member's screen is out of date: the Sheet refuses, and the card goes back.
+    await open(run, owner, "/");
+    await tap((await openLog(owner, P3)).getByRole("button", { name: "Save to Sheet" }), "Save to Sheet (owner)");
+    await toast(owner, logToastText(P3, 9000, monthTitle));
+    await tap(sheet.getByRole("button", { name: "Save to Sheet" }), "Save to Sheet (member)");
+    await see(sheet.getByText(LATER_ENTRY_LOG_REASON), "why the skipped month is refused, in the sheet");
+    await tap(sheet.getByRole("button", { name: "Close", exact: true }), "Close");
+    await gone(dialog(member), "the sheet");
+    await see(pill(member, P3, "Unpaid"), `${P3} back to unpaid`);
+    // The card says so itself from now on, and offers no Log payment.
+    await see(card(member, P3).getByText(LATER_ENTRY_LOG_REASON), "the reason on the card");
+    if (await logButton(member).count()) throw new Error("Log payment is offered for a month that cannot be logged");
+  },
+};
+
 // 7 to 10. Logging, undoing and replacing a payment
 
 const logExisting: Check = {
@@ -997,6 +1032,7 @@ export const CHECKS: readonly Check[] = [
   appearance,
   saveError,
   twoSheets,
+  lateMonth,
   logExisting,
   undo,
   duplicateReplace,

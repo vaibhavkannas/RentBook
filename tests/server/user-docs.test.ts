@@ -7,7 +7,7 @@ import { OVERDUE_GRACE_DAYS, RENT_DUE_DAY } from "@/lib/domain/rent-due";
 import { ACTIVITY_SHOWN_LIMIT } from "@/lib/activity-view";
 import { CONNECTION_NEEDS_ATTENTION, crossOriginRequest, PAGE_OUT_OF_DATE_MESSAGE, rateLimited, tabMissing, UNREADABLE_REQUEST_MESSAGE, unavailable } from "@/lib/errors";
 import { HISTORY_NOT_SAVED } from "@/lib/history-retry";
-import { LATER_ENTRY_REASON } from "@/lib/domain/month-view";
+import { LATER_ENTRY_LOG_REASON, LATER_ENTRY_REASON } from "@/lib/domain/month-view";
 import {
   LOG_RETRY_FAILED_MESSAGE,
   LOG_RETRY_UNCONFIRMED_MESSAGE,
@@ -140,6 +140,7 @@ describe("TROUBLESHOOTING.md: the messages it quotes", () => {
       ["a tenancy conflict", TENANCY_CONFLICT_MESSAGE],
       ["an undo conflict", UNDO_CONFLICT_MESSAGE],
       ["a later entry", LATER_ENTRY_REASON],
+      ["a skipped month logged late", LATER_ENTRY_LOG_REASON],
       ["a history that did not save", HISTORY_NOT_SAVED],
       ["tenancy details that did not save", TENANCY_NOT_SAVED_MESSAGE],
       ["a failed log retry", LOG_RETRY_FAILED_MESSAGE],
@@ -161,6 +162,10 @@ describe("TROUBLESHOOTING.md: the messages it quotes", () => {
       // a message that carries a changing part is quoted with a placeholder in its place: compare up to it
       const wanted = sentence.replace(/ \(The caller does not have permission\)/, "{ (details)}");
       expect(lines.some((line) => first(line) === wanted), `"${wanted}" is quoted`).toBe(true);
+    });
+
+    it("quotes both refusals about later months in full: they begin with the same sentence", () => {
+      for (const message of [LATER_ENTRY_REASON, LATER_ENTRY_LOG_REASON]) expect(trouble).toContain(`> "${message}"`);
     });
 
     it("says the wait a request is given in seconds, as the code has it", () => {

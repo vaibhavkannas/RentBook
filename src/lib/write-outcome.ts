@@ -1,3 +1,4 @@
+import { LATER_ENTRY_LOG_REASON } from "@/lib/domain/month-view";
 import type { PortionEntry } from "@/lib/domain/types";
 import { formatRupees } from "@/lib/format";
 import { paymentOutcome, TENANCY_NOT_SAVED_MESSAGE } from "@/lib/payment-request";
@@ -31,8 +32,11 @@ export function paymentOutcomeAway(step: PaymentStep, c: Context): AwayOutcome {
     }
     case "duplicate":
       return { notices: [{ text: duplicateText(step.entry, c) }], toast: null, refresh: true };
-    case "stale":
-      return { notices: [{ text: `${c.portion}: someone else changed this payment. Nothing was changed. The screen was loaded again.` }], toast: null, refresh: true };
+    case "stale": {
+      // A skipped month that later payments keep from being logged is nobody else's doing: the server's own words say what to do.
+      const why = step.error?.message === LATER_ENTRY_LOG_REASON ? LATER_ENTRY_LOG_REASON : "someone else changed this payment.";
+      return { notices: [{ text: `${c.portion}: ${why} Nothing was changed. The screen was loaded again.` }], toast: null, refresh: true };
+    }
     case "refused":
       return { notices: [], toast: apiErrorMessage(step.error), refresh: false };
     case "failed":

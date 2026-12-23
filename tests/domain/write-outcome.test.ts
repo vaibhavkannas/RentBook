@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { LATER_ENTRY_LOG_REASON } from "@/lib/domain/month-view";
 import { createNoticeStore } from "@/lib/write-notices";
 import { paymentOutcomeAway, undoOutcomeAway } from "@/lib/write-outcome";
 import { TENANCY_NOT_SAVED_MESSAGE } from "@/lib/payment-request";
@@ -32,6 +33,20 @@ describe("a payment answered after its sheet is gone", () => {
     expect(out.notices).toHaveLength(1);
     expect(out.notices[0].text).toContain("Ground floor already has ₹ 5,450 recorded for October 2026 (Asha). Nothing was changed.");
     expect(out.refresh).toBe(true);
+  });
+
+  it("says why a skipped month was refused, and does not blame someone else", () => {
+    const step = classifyPayment(answer<PaymentAnswer>({ ok: false, error: { code: "conflict", message: LATER_ENTRY_LOG_REASON } }));
+    expect(paymentOutcomeAway(step, ctx)).toEqual({
+      notices: [{ text: `Ground floor: ${LATER_ENTRY_LOG_REASON} Nothing was changed. The screen was loaded again.` }],
+      toast: null,
+      refresh: true,
+    });
+  });
+
+  it("still says any other conflict was a change by someone else", () => {
+    const step = classifyPayment(answer<PaymentAnswer>({ ok: false, error: { code: "conflict", message: "Something else." } }));
+    expect(paymentOutcomeAway(step, ctx).notices[0].text).toContain("someone else changed this payment");
   });
 
   it("tells a failure in a toast, and looks again only when it may have saved", () => {

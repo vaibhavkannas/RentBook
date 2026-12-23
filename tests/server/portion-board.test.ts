@@ -165,3 +165,20 @@ describe("the Overdue state of a row", () => {
     expect(out).toMatch(/aria-pressed="false"[^>]*>Unpaid[\s\S]*?>1<\/span>/);
   });
 });
+
+describe("a pending card whose month cannot be logged, because later months have payments", () => {
+  const reason = "Later months have entries.";
+  const out = board([card("p2", "pending", { logBlockedReason: reason })]);
+
+  it("says why in place of Log payment, and keeps the way to the details and the rent that is owed", () => {
+    expect(out).toContain(reason);
+    expect(out).not.toContain("Log payment");
+    expect(out).toContain("Add details");
+    expect(out).toMatch(/₹\s6,000/);
+    expect(out).toContain("Pending");
+  });
+
+  it("has Log payment, and no reason, on every other pending card", () => {
+    expect(board([card("p2", "pending")])).toContain("Log payment");
+  });
+});

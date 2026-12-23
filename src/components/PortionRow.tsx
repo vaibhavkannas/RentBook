@@ -134,9 +134,12 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, overdue, onAct
             {card.status === "paid" && card.undoBlockedReason && (
               <p className="rounded-chip bg-surface-2 px-3 py-2 text-sm">{card.undoBlockedReason}</p>
             )}
+            {card.status === "pending" && card.logBlockedReason && (
+              <p className="rounded-chip bg-surface-2 px-3 py-2 text-sm">{card.logBlockedReason}</p>
+            )}
 
             <div className="flex flex-wrap gap-2">
-              {card.status === "pending" && (
+              {card.status === "pending" && !card.logBlockedReason && (
                 <Button
                   className="flex-1 basis-36"
                   disabled={saving}

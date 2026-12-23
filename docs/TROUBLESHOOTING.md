@@ -199,6 +199,10 @@ Switch the portion on under **More**, **Portion settings**, in the Switched off 
 
 A payment can be undone only while no later month has one. Undo the later ones first, newest first.
 
+> "Later months have entries for this portion. Undo those first, newest first, then log this month and log them again."
+
+A payment's number is one more than the payment before it, so a skipped month cannot be logged once the same tenant has a payment in a later month: two payments would have the same number and the hike would come late. Note the later amounts and dates, undo those payments, log the skipped month, then log them again.
+
 > "This payment just changed. Close this and look at the updated card."
 
 Someone else changed or undid the payment while the undo was open. Close the sheet and look at the card.
