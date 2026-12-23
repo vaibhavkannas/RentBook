@@ -147,6 +147,53 @@ describe("what is still taken", () => {
   });
 });
 
+describe("a month in front of a tenant whose numbers were typed part-way through a cycle", () => {
+  const ADD_ASHA = { newTenantName: "Asha" };
+  /** The portion's cells for Sep, Oct and Nov, as typed in the Sheet by hand. */
+  function typed(sep: Entry, oct: Entry, nov: Entry) {
+    const ctx = setup(sep);
+    const grid = ctx.gateway.tabs.get("Schedule")!;
+    [oct, nov].forEach((entry, i) => {
+      grid[i + 2] = scheduleRow(["Oct-26", "Nov-26"][i], [entry, ["Bala", i + 2, 9000], null, null, null], i + 3);
+    });
+    return ctx;
+  }
+  const numbers = async (ctx: Ctx) => {
+    const { rows } = await loadSnapshot(ctx);
+    return rows.map((row) => row.entries.get("p1")?.count ?? null);
+  };
+
+  it("is logged as payment 1 when the portion has no earlier entry, and the typed numbers and the hike stay", async () => {
+    const ctx = typed(null, ["Asha", 5, 12700], ["Asha", 6, 12700]);
+    expect((await log(ctx, 9, ADD_ASHA)).entry).toEqual({ tenant: "Asha", count: 1, amount: 12700 });
+    expect(await numbers(ctx)).toEqual([1, 5, 6, null]);
+    expect((await log(ctx, 12)).entry.count).toBe(7);
+  });
+
+  it("is logged when the entry before it, or the one it replaces, is someone else's", async () => {
+    const after = typed(["Zara", 3, 9000], null, ["Asha", 5, 12700]);
+    expect((await log(after, 10, ADD_ASHA)).entry.count).toBe(1);
+    expect(await numbers(after)).toEqual([3, 1, 5, null]);
+    const replaced = typed(["Zara", 3, 9000], ["Asha", 5, 12700], null);
+    const expected = { tenant: "Zara", count: 3, amount: 9000 };
+    expect((await log(replaced, 9, { ...ADD_ASHA, overwrite: true, expected })).entry.count).toBe(1);
+    expect(await numbers(replaced)).toEqual([1, 5, null, null]);
+  });
+
+  it("is still refused when the later payment is number 1, or the tenant has an earlier entry too", async () => {
+    const cases: Array<[Ctx, number]> = [
+      [typed(null, ["Asha", 1, 12700], ["Asha", 2, 12700]), 9],
+      [typed(["Asha", 4, 12700], null, ["Asha", 5, 12700]), 10],
+      [typed(["Asha", 4, 12700], ["Zara", 1, 9000], ["Asha", 5, 12700]), 10],
+    ];
+    for (const [ctx, month] of cases) {
+      // The first write of all adds the app's own tabs; this one is for another portion.
+      await log(ctx, 12, { portionId: "p2", overwrite: true });
+      await expectRefused(ctx, month, { ...ADD_ASHA, overwrite: true });
+    }
+  });
+});
+
 describe("the numbers in the Schedule never repeat or go back", () => {
   /** Each entry that follows one of the same tenant has the number after it (or 1, where the test starts that tenant again by name). */
   async function expectNumbersInOrder(ctx: Ctx, restarts = false) {

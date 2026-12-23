@@ -3,6 +3,7 @@ import { writeMonth } from "@/lib/domain/month-codec";
 import {
   deriveMonthView,
   findEntryForMonth,
+  findNextEntry,
   findPriorEntry,
   hasLaterEntry,
   hasLaterEntryOfTenant,
@@ -589,7 +590,15 @@ async function logPaymentUnchecked(
   // its hike) would run one payment late from then on. This holds whatever the request asks for: a New tenant of the same name, or
   // a Replace that starts the numbers again at 1 in front of that payment. A month that keeps the number it has is let through.
   const keepsNumber = existing != null && sameTenantName(existing.tenant, tenant) && existing.count === count;
-  if (!keepsNumber && hasLaterEntryOfTenant(loaded.rows, portion.id, input.month, tenant)) {
+  // Nor is there a clash when this is the tenant's first entry and their later one is past 1: those numbers were typed in the Sheet
+  // part-way through a cycle. Undoing them to log them again would start them at 1 and lose them, so they are left alone.
+  const hadEntry = loaded.rows.some((row) => {
+    const entry = row.entries.get(portion.id);
+    return entry != null && compareYm(row.month, input.month) <= 0 && sameTenantName(entry.tenant, tenant);
+  });
+  const later = findNextEntry(loaded.rows, portion.id, input.month);
+  const beforeTypedNumbers = !hadEntry && later !== null && later.count > count;
+  if (!keepsNumber && !beforeTypedNumbers && hasLaterEntryOfTenant(loaded.rows, portion.id, input.month, tenant)) {
     throw conflict(LATER_ENTRY_LOG_REASON);
   }
 
