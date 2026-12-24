@@ -180,6 +180,14 @@ describe("occupancyFor", () => {
       }
     });
 
+    it("does not read a move-in that is not a real day as a later start, however far its text looks ahead", () => {
+      // asked about months before the text: if the guard on a real day were gone, "2027-02-30" would look like a start in 2027
+      for (const moveIn of ["2027-02-30", "2026-13-01", "2027-1-5", "soon"]) {
+        expect(states([LEFT, open(moveIn)]), moveIn).toEqual(["occupied", "occupied", "occupied"]);
+        expect(occupancyFor(ASHA_PAID_OCT, [LEFT, open(moveIn)], "p1", NOV), moveIn).toEqual({ state: "occupied" });
+      }
+    });
+
     it("counts every open row, not only the last one", () => {
       const early = open("2026-11-05");
       const late = open("2027-01-01", { rowNumber: 4, id: "t-3", tenant: "Dev" });
