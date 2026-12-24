@@ -119,6 +119,34 @@ describe("phoneHref", () => {
   ])("takes the number as it is written in India: %s", (phone, href) => {
     expect(phoneHref(phone)).toBe(href);
   });
+  it.each([
+    ["98765/43210", "tel:9876543210"],
+    ["98765,43210", "tel:9876543210"],
+    ["98765;43210", "tel:9876543210"],
+    ["0141-2345678", "tel:01412345678"],
+    ["+91 98765-43210", "tel:+919876543210"],
+    ["+91 98765/43210", "tel:+919876543210"],
+    ["011/2345678", "tel:0112345678"],
+    ["98765 and 43210", "tel:9876543210"],
+  ])("treats a separator inside one number as part of it: %s", (phone, href) => {
+    expect(phoneHref(phone)).toBe(href);
+  });
+  it.each([
+    ["98765 43210/91234 56789", "tel:9876543210"],
+    ["9876543210/9123456789", "tel:9876543210"],
+    ["9876543210,9123456789", "tel:9876543210"],
+    ["9876543210 and 9123456789", "tel:9876543210"],
+    ["9876543210, +91 9123456789", "tel:9876543210"],
+    ["9876543210, 09123456789", "tel:9876543210"],
+    ["98765 43210 | 91234 56789", "tel:9876543210"],
+    ["98765 43210 & 91234 56789", "tel:9876543210"],
+    ["98765 43210\n91234 56789", "tel:9876543210"],
+    ["98765 / 43210", "tel:98765"],
+    ["+91 98765 43210 / +91 91234 56789", "tel:+919876543210"],
+    ["9876543210 / ask Raj", "tel:9876543210"],
+  ])("links only the first of two numbers (more forms): %s", (phone, href) => {
+    expect(phoneHref(phone)).toBe(href);
+  });
   it("skips a part with no digits, and does not cut a word that only contains or", () => {
     expect(phoneHref("home / 98765 43210")).toBe("tel:9876543210");
     expect(phoneHref("+ / 98765 43210")).toBe("tel:9876543210");

@@ -39,13 +39,31 @@ export function advanceOutcome(
 }
 
 /**
- * A tel: link for a phone number, or null when it has no digits. A field that holds several numbers (split by a slash, a
- * comma, a semicolon or the word "or") links the first one. Only its digits and a plus in front of them are kept, so text
- * typed by hand into the Sheet cannot change what the link does.
+ * A tel: link for a phone number, or null when it has no digits. A field that holds several numbers links the first one.
+ * A newline, "|", "&" or a slash with spaces around it always divides two numbers. A slash, comma, semicolon or the word
+ * "or"/"and" divides them only when the digits on both sides could be a whole number (at least 7 each), the next part
+ * begins with a plus or a zero (country or trunk prefix), or the next part is text: otherwise it is inside one number
+ * ("98765/43210", "98765,43210") and all of its digits are linked. A dash never divides. Only digits and a plus in front of
+ * them are kept, so text typed by hand into the Sheet cannot change what the link does.
  */
 export function phoneHref(phone: string): string | null {
-  const first = phone.split(/[/,;]|\bor\b/i).find((part) => /\d/.test(part));
-  if (first === undefined) return null;
+  const pieces = phone.split(/(\s*[\r\n|&]\s*|\s\/\s|\s+(?:or|and)\s+|[/,;])/i);
+  const digits = (text: string) => text.replace(/\D/g, "").length;
+  let first = pieces[0];
+  for (let i = 1; i < pieces.length; i += 2) {
+    const sep = pieces[i];
+    const next = pieces[i + 1];
+    if (digits(first) === 0) {
+      first = next;
+      continue;
+    }
+    const hard = /[\r\n|&]/.test(sep) || /^\s\/\s$/.test(sep);
+    const soft =
+      digits(first) >= 7 && (digits(next) >= 7 || /^\s*[+0]/.test(next) || (/[a-z]/i.test(next) && digits(next) < 7));
+    if (hard || soft) break;
+    first += next;
+  }
+  if (!/\d/.test(first)) return null;
   return `tel:${/^\D*\+/.test(first) ? "+" : ""}${first.replace(/\D/g, "")}`;
 }
 
