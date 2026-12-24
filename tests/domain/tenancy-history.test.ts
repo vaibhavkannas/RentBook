@@ -168,6 +168,13 @@ describe("the words of an entry", () => {
     expect(entry.lines).toEqual([]);
   });
 
+  it("Closed with a day still to come says it in the future tense, until that day", () => {
+    const row = [item({ tenancyId: "t-0", action: "Closed", field: "Move-out date", oldValue: "", newValue: "2026-10-18" })];
+    const at = (iso: string) => historyEntries(newestFirst(...row), NAMES, null, new Date(iso)).entries[0].title;
+    expect(at("2026-10-17T06:30:00Z")).toBe("Esha will move out on 18 Oct 2026, as the next tenant was added.");
+    expect(at("2026-10-18T06:30:00Z")).toBe("Esha's tenancy was closed on 18 Oct 2026, when the next tenant was added.");
+  });
+
   it("Closed, with no day in the row, drops the day", () => {
     const [entry] = one([item({ tenancyId: "t-0", action: "Closed", field: "Move-out date", oldValue: "", newValue: "" })]);
     expect(entry.title).toBe("Esha's tenancy was closed, when the next tenant was added.");

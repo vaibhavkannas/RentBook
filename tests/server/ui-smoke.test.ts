@@ -195,10 +195,18 @@ describe("PortionBoard: a portion with no tenant", () => {
     });
 
   it("shows a vacant card with a neutral Vacant pill, since when and who moved out", () => {
-    const out = board([vacant()]);
+    const out = board([vacant({ vacancy: { since: "2026-10-01", previousTenant: "Asha" } })]);
     expect(out).toContain(`<span class="${pillClasses("neutral")}">Vacant</span>`);
-    expect(out).toContain("Vacant since 20 Oct 2026. Asha moved out.");
+    expect(out).toContain("Vacant since 1 Oct 2026. Asha moved out.");
     expect(out).not.toContain("No tenant recorded yet.");
+  });
+
+  it("says a move-out that has not come yet in the future tense", () => {
+    const out = html(
+      createElement(PortionBoard, { monthKey: "2026-11", cards: [vacant()], defaultDate: "2026-10-19" }),
+    );
+    expect(out).toContain("Asha will move out on 20 Oct 2026.");
+    expect(out).not.toContain("Asha moved out.");
   });
 
   it("shows no rent, no tenant line, no details link and no Log payment on a vacant card", () => {

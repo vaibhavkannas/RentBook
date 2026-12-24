@@ -35,9 +35,13 @@ const PILLS: Record<RowStatus, { tone: PillTone; label: string }> = {
 };
 export const rowPill = (status: RowStatus) => PILLS[status];
 
-/** The line under the name: who pays and which payment of the cycle, or why the portion is vacant. */
-export function rowSubtitle(card: PortionCard): string {
+/** The line under the name: who pays and which payment of the cycle, or why the portion is vacant (a move-out still to come is said in the future tense). */
+export function rowSubtitle(card: PortionCard, today?: string): string {
   if (card.status === "vacant" && card.vacancy) {
+    // A move-out dated after `today` (YYYY-MM-DD, India) has not happened yet.
+    if (today !== undefined && card.vacancy.since > today) {
+      return `${card.vacancy.previousTenant} will move out on ${formatDay(card.vacancy.since)}.`;
+    }
     return `Vacant since ${formatDay(card.vacancy.since)}. ${card.vacancy.previousTenant} moved out.`;
   }
   if (isVacantCard(card)) return "No tenant recorded yet.";

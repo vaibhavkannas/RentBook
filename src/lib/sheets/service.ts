@@ -22,7 +22,7 @@ import type {
   ScheduleRow,
   YearMonth,
 } from "@/lib/domain/types";
-import { addMonths, compareYm, ymKey } from "@/lib/domain/year-month";
+import { addMonths, compareYm, todayIso, ymKey } from "@/lib/domain/year-month";
 import { AppError, conflict, sheetStructure, unconfirmed, unknownPortion, validation } from "@/lib/errors";
 import { formatDay, formatMonthTitle, formatRupees, namedList, wholeRupeesMessage } from "@/lib/format";
 import { RELOAD_HINT, RELOAD_STEP, reloadThen } from "@/lib/recovery-hint";
@@ -567,7 +567,7 @@ async function logPaymentUnchecked(
     const occupancy = occupancyFor(loaded.rows, loaded.tenancies, portion.id, input.month);
     if (occupancy.state === "vacant") {
       throw conflict(
-        `${portion.name} is vacant in ${formatMonthTitle(input.month)}: ${occupancy.previousTenant} moved out on ${formatDay(occupancy.since)}. ${reloadThen("add the new tenant with New tenant")}`,
+        `${portion.name} is vacant in ${formatMonthTitle(input.month)}: ${occupancy.previousTenant} ${occupancy.since > todayIso(options.now) ? "will move out" : "moved out"} on ${formatDay(occupancy.since)}. ${reloadThen("add the new tenant with New tenant")}`,
       );
     }
   }

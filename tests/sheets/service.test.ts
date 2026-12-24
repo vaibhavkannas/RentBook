@@ -663,7 +663,7 @@ describe("logPayment: a portion whose tenant has moved out", () => {
   const NOV = { year: 2026, month: 11 };
   const DEC = { year: 2026, month: 12 };
   const VACANT_MESSAGE =
-    "First floor, single bedroom is vacant in November 2026: Asha moved out on 20 Oct 2026. Tap another tab at the bottom of the screen and come back, then add the new tenant with New tenant.";
+    "First floor, single bedroom is vacant in November 2026: Asha will move out on 20 Oct 2026. Tap another tab at the bottom of the screen and come back, then add the new tenant with New tenant.";
 
   function asha(overrides: Partial<Omit<Tenancy, "rowNumber">> = {}): Omit<Tenancy, "rowNumber"> {
     return {
@@ -706,10 +706,16 @@ describe("logPayment: a portion whose tenant has moved out", () => {
     expect(fake.calls.filter((call) => ["updateValues", "appendRow", "cloneRow", "addTab"].includes(call))).toEqual([]);
   });
 
+  it("says moved out once the day has come", async () => {
+    const { ctx } = await afterAsha({ moveOut: "2026-10-05" });
+    const error = await expectCode(pay(ctx, { portionId: "p1", month: NOV }), "conflict");
+    expect(error.message).toContain("is vacant in November 2026: Asha moved out on 5 Oct 2026.");
+  });
+
   it("refuses it later in the vacancy too, and when the request says to replace", async () => {
     const { ctx } = await afterAsha();
     const december = await expectCode(pay(ctx, { portionId: "p1", month: DEC }), "conflict");
-    expect(december.message).toContain("is vacant in December 2026: Asha moved out on 20 Oct 2026.");
+    expect(december.message).toContain("is vacant in December 2026: Asha will move out on 20 Oct 2026.");
     await expectCode(pay(ctx, { portionId: "p1", month: NOV, overwrite: true }), "conflict");
   });
 

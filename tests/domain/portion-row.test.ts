@@ -36,6 +36,13 @@ describe("the line under a portion's name", () => {
     expect(rowSubtitle(vacant)).toBe("Vacant since 1 Oct 2026. Esha moved out.");
   });
 
+  it("says a move-out that has not come yet in the future tense, until that day", () => {
+    const vacant = card({ status: "vacant", next: null, vacancy: { since: "2027-03-15", previousTenant: "Asha" } });
+    expect(rowSubtitle(vacant, "2027-03-14")).toBe("Asha will move out on 15 Mar 2027.");
+    expect(rowSubtitle(vacant, "2027-03-15")).toBe("Vacant since 15 Mar 2027. Asha moved out.");
+    expect(rowSubtitle(vacant, "2027-03-16")).toBe("Vacant since 15 Mar 2027. Asha moved out.");
+  });
+
   it("says no tenant has been recorded for a portion that never had one, and for a vacant one with no history", () => {
     expect(rowSubtitle(card({ status: "needs-tenant", next: null }))).toBe("No tenant recorded yet.");
     expect(rowSubtitle(card({ status: "vacant", next: null, vacancy: null }))).toBe("No tenant recorded yet.");

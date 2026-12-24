@@ -78,7 +78,7 @@ function PortionRow({ card, monthKey, defaultDate, store, saving, unsure = false
           <StatusDot status={status} />
           <span className="min-w-0">
             <span className="block break-words font-semibold leading-tight">{card.name}</span>
-            <span className="mt-1 block break-words text-sm leading-snug text-muted">{rowSubtitle(card)}</span>
+            <span className="mt-1 block break-words text-sm leading-snug text-muted">{rowSubtitle(card, defaultDate)}</span>
           </span>
           <span className="flex flex-col items-end gap-0.5 text-right">
             {amount && <span className="whitespace-nowrap font-display font-semibold tabular-nums">{amount}</span>}

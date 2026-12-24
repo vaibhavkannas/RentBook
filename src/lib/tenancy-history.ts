@@ -153,7 +153,9 @@ function toEntry(
       break;
     case "Closed":
       title = sentence(
-        `${tenant}'s tenancy was closed${moved ? ` on ${formatDay(moved.day)}` : ""}, when the next tenant was added.`,
+        moved !== null && moved.day > todayIso(now)
+          ? `${tenant} will move out on ${formatDay(moved.day)}, as the next tenant was added.`
+          : `${tenant}'s tenancy was closed${moved ? ` on ${formatDay(moved.day)}` : ""}, when the next tenant was added.`,
       );
       break;
   }
