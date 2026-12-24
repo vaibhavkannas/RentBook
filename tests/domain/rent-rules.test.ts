@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  amountFieldText,
   farFromSuggestion,
   HIKE_CONFIRM_PERCENT,
   nextCount,
@@ -137,5 +138,13 @@ describe("farFromSuggestion", () => {
     expect(farFromSuggestion(9499, 10000)).toBe(true);
     expect(farFromSuggestion(15000, 10000)).toBe(true);
     expect(farFromSuggestion(5700, 5723)).toBe(false);
+  });
+});
+
+describe("amountFieldText", () => {
+  it("is whole rupees, so a fractional rent kept or prefilled can be saved", () => {
+    expect(amountFieldText(5450)).toBe("5450");
+    expect(amountFieldText(5450.5)).toBe("5451");
+    expect(amountFieldText(5450.4)).toBe("5450");
   });
 });

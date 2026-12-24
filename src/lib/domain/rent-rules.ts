@@ -47,6 +47,14 @@ export function roundedChoices(suggested: number): number[] {
   return [...new Set(choices)].filter((value) => value !== suggested).sort((a, b) => a - b);
 }
 
+/**
+ * An amount as the Amount field shows it: whole rupees, which is all a payment can be saved in (a rent typed in the Sheet can
+ * have a fraction). The prefill and the Keep button both use it.
+ */
+export function amountFieldText(amount: number): string {
+  return String(Math.round(amount));
+}
+
 export function sumAmounts(amounts: Array<number | null | undefined>): number {
   return amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0);
 }

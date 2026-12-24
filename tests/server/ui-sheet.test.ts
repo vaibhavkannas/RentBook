@@ -313,3 +313,12 @@ describe("MonthPicker on Sheet", () => {
     expect(out).toMatch(/>Close<\/button>/);
   });
 });
+
+describe("PaymentSheet: the Keep button", () => {
+  it("sets the amount the same way the prefill does, in whole rupees", () => {
+    const text = withoutComments(source("src/components/PaymentSheet.tsx"));
+    expect(text).toContain("setAmount(amountFieldText(card.next!.previousAmount))");
+    expect(text).not.toContain("String(card.next!.previousAmount)");
+    expect(text).toContain("amountFieldText(storedAmount)");
+  });
+});

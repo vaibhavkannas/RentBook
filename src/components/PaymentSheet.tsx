@@ -9,7 +9,7 @@ import { LiveNotice, Notice } from "@/components/ui/Notice";
 import { Sheet } from "@/components/ui/Sheet";
 import { SlowHint } from "@/components/ui/SlowHint";
 import { useToast } from "@/components/ui/Toast";
-import { farFromSuggestion, roundedChoices } from "@/lib/domain/rent-rules";
+import { amountFieldText, farFromSuggestion, roundedChoices } from "@/lib/domain/rent-rules";
 import type { TenancyFields } from "@/lib/domain/tenancy";
 import type { PortionCard, PortionEntry } from "@/lib/domain/types";
 import {
@@ -131,7 +131,7 @@ export default function PaymentSheet({
       : mode === "log"
         ? card?.next?.suggestedAmount
         : undefined;
-  const [amount, setAmount] = useState(storedAmount !== undefined ? String(Math.round(storedAmount)) : "");
+  const [amount, setAmount] = useState(storedAmount !== undefined ? amountFieldText(storedAmount) : "");
   const [date, setDate] = useState(defaultDate);
   const [tenantName, setTenantName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -522,7 +522,7 @@ export default function PaymentSheet({
                     ))}
                   </div>
                 )}
-                <Button variant="outline" className="w-full" onClick={() => setAmount(String(card.next!.previousAmount))}>
+                <Button variant="outline" className="w-full" onClick={() => setAmount(amountFieldText(card.next!.previousAmount))}>
                   Keep {formatRupees(card.next.previousAmount)}
                 </Button>
               </Notice>
