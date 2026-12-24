@@ -133,7 +133,10 @@ export function duplicateMonths(rows: readonly ScheduleRow[]): { month: YearMont
 const looksLikeNumber = (cell: unknown) => typeof cell !== "number" && /\d|^\s*#/.test(String(cell ?? ""));
 
 /** Which of a portion's Count and Amount cells in a month row keep it from being a payment: see CellToFix. */
-function columnsToFix(raw: unknown[], cols: { count: number; amount: number }): number[] {
+function columnsToFix(raw: unknown[], cols: { tenant: number; count: number; amount: number }): number[] {
+  // A vacant month typed by hand, with no tenant: a zero, a blank or a dash in both cells says there is no payment, as an empty one does.
+  const emptyish = (cell: unknown) => cell === 0 || (typeof cell !== "number" && /^\s*[-–—]*\s*$/.test(String(cell ?? "")));
+  if (emptyish(raw[cols.tenant]) && emptyish(raw[cols.count]) && emptyish(raw[cols.amount])) return [];
   const notNumbers = [cols.count, cols.amount].filter((col) => typeof raw[col] !== "number");
   // With one of the two a number, the other should be one, whatever is in it.
   return notNumbers.length === 1 ? notNumbers : notNumbers.filter((col) => looksLikeNumber(raw[col]));

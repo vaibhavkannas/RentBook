@@ -5,7 +5,7 @@ import { AppError } from "@/lib/errors";
 import { formatMonthTitle, indiaDayKey, MAX_NAMED, namedList } from "@/lib/format";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { renameFirstAdvice, type Check, type CheckStatus, type SetupStep } from "@/lib/setup-checks";
-import { colLetter } from "./a1";
+import { colIndex, colLetter } from "./a1";
 import { isBlankCell } from "./cells";
 import type { SheetsGateway } from "./gateway";
 import { findHeader, headerKey } from "./headers";
@@ -165,7 +165,11 @@ function settingsAdvice(activeRows: number[], sameName: number[]): { detail: str
  * What to tell the owner about the months: one that is on two rows (nothing can be saved for it), and a count or an amount that is
  * not a number (the month counts as unpaid). Null when there is neither. It names rows and cells, never what a cell holds.
  */
-function monthsAdvice(rows: readonly ScheduleRow[], cellsToFix: readonly CellToFix[]): { detail: string; fix: string } | null {
+function monthsAdvice(
+  rows: readonly ScheduleRow[],
+  cellsToFix: readonly CellToFix[],
+  isCountCell: (item: CellToFix) => boolean,
+): { detail: string; fix: string } | null {
   const twice = duplicateMonths(rows);
   const details: string[] = [];
   const fixes: string[] = [];
@@ -181,7 +185,13 @@ function monthsAdvice(rows: readonly ScheduleRow[], cellsToFix: readonly CellToF
     const where = namedList(cellsToFix.map((item) => item.cell));
     const one = cellsToFix.length === 1;
     details.push(`${one ? "Cell" : "Cells"} ${where} ${one ? "is not a number, so that month counts" : "are not numbers, so those months count"} as unpaid.`);
-    fixes.push(one ? "Type the amount as a plain number, such as 5450." : "Type the amounts as plain numbers, such as 5450.");
+    // The words follow the column of the named cells: a Count cell wants a number for the count, an Amount cell an amount.
+    const counts = cellsToFix.filter(isCountCell).length;
+    const amounts = cellsToFix.length - counts;
+    if (counts > 0) fixes.push(counts === 1 ? "Type a number for the count, such as 3." : "Type a number for each count, such as 3.");
+    if (amounts > 0) {
+      fixes.push(amounts === 1 ? "Type the amount as a plain number, such as 5450." : "Type the amounts as plain numbers, such as 5450.");
+    }
   }
   return details.length === 0 ? null : { detail: details.join(" "), fix: fixes.join(" ") };
 }
@@ -402,6 +412,8 @@ export async function checkSheet(
   const portionColumns = new Set<number>();
   /** The Count and Amount cells that are not a number, once the portions' columns are known. */
   let cellsToFix: CellToFix[] = [];
+  /** The column of each portion's Count, to tell a Count cell from an Amount cell in `cellsToFix`. */
+  const countColumns = new Map<string, number>();
   let settingsCheck: Check;
   const seedFrom = (): Parsed<number> | null =>
     view === null ? null : attempt(() => inferPortions(view!.headers).length);
@@ -481,7 +493,8 @@ export async function checkSheet(
         if (columns === null) settingsCheck = make("settings", "skip", WAITING);
         else if (!isOk(columns)) settingsCheck = make("settings", "fail", foundAs("settings", columns.problem), FIX);
         else {
-          for (const cols of columns.value.layout.portionCols.values()) {
+          for (const [id, cols] of columns.value.layout.portionCols) {
+            countColumns.set(id, cols.count);
             portionColumns.add(cols.tenant).add(cols.count).add(cols.amount);
           }
           if (layout !== null) {
@@ -500,7 +513,10 @@ export async function checkSheet(
 
   // The months again, now that the portions' columns are known: what was found stays, with what to put right after it.
   if (view !== null && view.parsed !== null && isOk(view.parsed)) {
-    const advice = monthsAdvice(view.parsed.value.rows, cellsToFix);
+    const advice = monthsAdvice(view.parsed.value.rows, cellsToFix, (item) => {
+      const cols = countColumns.get(item.portionId);
+      return cols !== undefined && colIndex(item.cell.replace(/\d+$/, "")) === cols;
+    });
     const at = checks.findIndex((check) => check.id === "months");
     if (advice !== null) checks[at] = make("months", "warn", `${checks[at].detail} ${advice.detail}`, advice.fix);
   }

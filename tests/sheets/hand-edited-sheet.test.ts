@@ -177,6 +177,19 @@ describe("an amount or a count that is not a number", () => {
     expect(found(with5(count, amount))).toEqual(cells);
   });
 
+  it.each<[string, unknown, unknown, unknown, string[]]>([
+    ["a zero amount with a blank count", "", 0, "", []],
+    ["a zero amount with a dash count", "-", 0, "", []],
+    ["a zero amount with a dash count and a dash tenant", "-", 0, "-", []],
+    ["a zero count with a dash amount", 0, "-", "", []],
+    ["zeros", 0, 0, "", []],
+    ["a zero amount with a blank count beside a tenant", "", 0, "Asha", ["C5"]],
+    ["a zero amount with a text count", "3rd", 0, "", ["C5"]],
+    ["a zero count with a text amount", 0, "5,450", "", ["D5"]],
+  ])("a vacant month typed by hand: %s", (_what, count, amount, tenant, cells) => {
+    expect(found(with5(count, amount, tenant))).toEqual(cells);
+  });
+
   it("says which month and portion, and is left out when there is nothing to fix", () => {
     expect(parseSchedule(with5(3, "5,450"), PORTIONS, TOTAL_HEADER).cellsToFix).toEqual([{ cell: "D5", month: SEP, portionId: "p1" }]);
     expect(parseSchedule(baseSchedule(), PORTIONS, TOTAL_HEADER)).not.toHaveProperty("cellsToFix");
@@ -208,6 +221,17 @@ describe("an amount or a count that is not a number", () => {
     });
     expect(JSON.stringify(checks)).not.toContain("5,450");
     expect((await setUp(world(with5("-", "-"))))[3].status).toBe("ok");
+  });
+
+  it("asks for a number for the count when the cell is a Count cell", async () => {
+    const checks = await setUp(world(with5("3rd", 5450)));
+    expect(checks[3]).toMatchObject({
+      status: "warn",
+      detail: expect.stringContaining("Cell C5 is not a number, so that month counts as unpaid."),
+      fix: "Type a number for the count, such as 3.",
+    });
+    const both = await setUp(world(with5("3rd", "5,450")));
+    expect(both[3].fix).toBe("Type a number for the count, such as 3. Type the amount as a plain number, such as 5450.");
   });
 
   it("lists at most five cells on Set up, and both warnings when a month is on two rows too", async () => {
