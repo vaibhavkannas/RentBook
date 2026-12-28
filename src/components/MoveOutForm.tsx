@@ -117,8 +117,11 @@ export default function MoveOutForm({
     setProblem(null);
     const sent = await sendJson<TenancyApiBody>("/api/tenancies/move-out", request.body);
     if (sent.kind === "answer" && sent.body.ok) {
-      // The refreshed page shows the tenancy as a past one and replaces this form. Until then it stays disabled.
+      // A tenancy that now is past is replaced by the refreshed page, with this form. One whose date is still to come stays the
+      // current tenancy, so the form (same key) survives the refresh: it closes and is ready again, like TenancyForm after an edit.
       applyPageMove(router, pageAfterSave(portionId, noticeShown, monthKey));
+      setBusy(false);
+      setOpen(false);
       const today = todayIso(new Date());
       toast.show(moveOutToastText(tenant, portionName, request.body.moveOut, today));
       // The move-out is saved. Its history is settled in the background, one automatic retry at most.

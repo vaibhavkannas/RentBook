@@ -1206,7 +1206,18 @@ const moveOut: Check = {
     const { today } = months(run);
     const { page } = await run.actor("owner");
     await open(run, page, "/tenants/p3");
+    // A date still to come: the form closes, the tenant stays the current tenant and the page says when they move out. Then the
+    // date is changed the same way.
+    for (const date of [addDays(today, 60), addDays(today, 90)]) {
+      await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
+      await type(page.getByLabel("Move-out date"), date, "a move-out date still to come");
+      await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");
+      await toast(page, moveOutToastText("Chitra", P3, date, today));
+      await see(page.getByText(`Moves out ${formatDay(date)}`, { exact: true }), `Moves out ${formatDay(date)}`);
+      await until("the Move out form closed and ready again", async () => (await page.getByRole("button", { name: "Move out Chitra" }).count()) === 1 && (await page.getByRole("button", { name: "Record move-out" }).count()) === 0);
+    }
     await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
+    await type(page.getByLabel("Move-out date"), today, "today as the move-out date");
     await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");
     await toast(page, moveOutToastText("Chitra", P3, today, today));
     // The month the toast names shows the portion vacant.
