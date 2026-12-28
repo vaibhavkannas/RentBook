@@ -23,6 +23,17 @@ describe("undoConfirmationText", () => {
     );
   });
 
+  it("adds that the tenant details saved with it are taken back, only for a first payment of a tenant with details", () => {
+    const first = { tenant: "Farid", count: 1, amount: 6000 };
+    expect(undoConfirmationText(first, "Rear room", "May 2027", true)).toMatch(
+      /^This clears Farid's payment 1 \(.+\) for Rear room in May 2027\. The Payments Log keeps a record\. This also takes back the tenant details saved with it\.$/,
+    );
+    expect(undoConfirmationText(first, "Rear room", "May 2027", false)).not.toContain("tenant details");
+    expect(undoConfirmationText(first, "Rear room", "May 2027")).not.toContain("tenant details");
+    // a later payment never takes details back, whatever the card knows
+    expect(undoConfirmationText({ ...first, count: 2 }, "Rear room", "May 2027", true)).not.toContain("tenant details");
+  });
+
   it("never reads as a count out of a total", () => {
     const text = undoConfirmationText({ tenant: "Bala", count: 11, amount: 12700 }, "Rear room", "May 2027");
     expect(text).not.toMatch(/payment \d+ of /);

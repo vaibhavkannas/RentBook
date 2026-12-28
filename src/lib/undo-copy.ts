@@ -3,13 +3,16 @@ import { formatRupees } from "@/lib/format";
 import { logRetryFailureMessage, type LogRetryResponse } from "@/lib/payment-request";
 import type { LogEntryState } from "@/lib/toast-copy";
 
-/** What the undo sheet tells the person before they confirm. */
+/** What the undo sheet tells the person before they confirm. `hasDetails`: the tenant has details on file (the card's tenancy). */
 export function undoConfirmationText(
   entry: PortionEntry,
   portionName: string,
   monthLabel: string,
+  hasDetails = false,
 ): string {
-  return `This clears ${entry.tenant}'s payment ${entry.count} (${formatRupees(entry.amount)}) for ${portionName} in ${monthLabel}. The Payments Log keeps a record.`;
+  // Only a first payment can be a New tenant's, and its undo takes back the details saved with it (see takeBackNewTenant).
+  const details = hasDetails && entry.count === 1 ? " This also takes back the tenant details saved with it." : "";
+  return `This clears ${entry.tenant}'s payment ${entry.count} (${formatRupees(entry.amount)}) for ${portionName} in ${monthLabel}. The Payments Log keeps a record.${details}`;
 }
 
 /** Shown instead of the confirmation when the Sheet no longer matches what the person was looking at. */

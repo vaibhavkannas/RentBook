@@ -267,6 +267,22 @@ describe("UndoSheet on Sheet", () => {
   });
 });
 
+describe("UndoSheet: the tenant details a first payment takes back", () => {
+  const render = (overrides: Partial<PortionCard>) =>
+    html(createElement(UndoSheet, { monthKey: "2026-10", monthLabel: "October 2026", card: card(overrides), onClose: () => {} }));
+  const summary = { id: "t-1", phone: "999", moveIn: "2026-10-01", agreementEnd: "", advance: null, advanceStatus: null, updatedAt: "" };
+  const SENTENCE = "This also takes back the tenant details saved with it.";
+
+  it("says so for a first payment of a tenant with details", () => {
+    expect(render({ entry: { tenant: "Farid", count: 1, amount: 6000 }, tenancy: summary })).toContain(SENTENCE);
+  });
+
+  it("does not for a later payment, or a tenant with no details", () => {
+    expect(render({ entry: { tenant: "Farid", count: 2, amount: 6000 }, tenancy: summary })).not.toContain(SENTENCE);
+    expect(render({ entry: { tenant: "Farid", count: 1, amount: 6000 }, tenancy: null })).not.toContain(SENTENCE);
+  });
+});
+
 describe("MonthPicker on Sheet", () => {
   const out = html(createElement(MonthPicker, { shownKey: "2026-10", currentKey: "2026-10", onPick: () => {}, onClose: () => {} }));
 
