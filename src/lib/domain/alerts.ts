@@ -1,6 +1,6 @@
 import { findPriorWithAnchor } from "./month-view";
 import { startsNewCycle, suggestAmount } from "./rent-rules";
-import { currentTenancy, sameTenantName } from "./tenancy";
+import { currentTenancy, leavingTenancy, sameTenantName } from "./tenancy";
 import type { RentSnapshot, YearMonth } from "./types";
 import { latestEntryRow, monthOfDay, occupancyFor } from "./vacancy";
 import { addMonths, compareYm, daysBetween, isValidIsoDay } from "./year-month";
@@ -43,7 +43,7 @@ export type AgreementAlert = {
 
 /**
  * Agreements that have ended or end within AGREEMENT_NOTICE_DAYS of `today` (YYYY-MM-DD, India time). A portion's current
- * tenancy counts (no move-out) when its tenant is the one the Schedule's latest entry names, as on the tenant page, and its
+ * tenancy counts (no move-out, or one that has not come yet) when its tenant is the one the Schedule's latest entry names, as on the tenant page, and its
  * Agreement end is a real day. An ended agreement stays listed until its date is changed or the tenant moves out. Ended first,
  * the longest ago first, then the soonest, then Settings order.
  */
@@ -51,7 +51,8 @@ export function agreementAlerts(snapshot: RentSnapshot, today: string): Agreemen
   const { rows, portions, tenancies } = snapshot;
   const alerts: AgreementAlert[] = [];
   for (const portion of portions) {
-    const current = currentTenancy(tenancies, portion.id);
+    // A tenant whose Move-out date has not come yet is still the tenant there, so their agreement is still watched.
+    const current = currentTenancy(tenancies, portion.id) ?? leavingTenancy(tenancies, portion.id, today);
     const scheduleTenant = latestEntryRow(rows, portion.id)?.entry.tenant;
     if (!current || !scheduleTenant || !sameTenantName(current.tenant, scheduleTenant)) continue;
     const agreementEnd = current.agreementEnd.trim();

@@ -78,10 +78,38 @@ export function isWithdrawn(t: Pick<Tenancy, "moveIn" | "moveOut">): boolean {
   return isValidIsoDay(t.moveIn) && isValidIsoDay(t.moveOut) && t.moveOut < t.moveIn && t.moveOut === withdrawnMoveOut(t.moveIn);
 }
 
-/** Closed tenancies of the portion, newest move-out first; equal dates put the higher row first. */
-export function pastTenancies(all: Tenancy[], portionId: string): Tenancy[] {
+/**
+ * Whether the tenancy's Move-out date is still to come (after `today`, YYYY-MM-DD, India time) for a tenant who has details on
+ * file (a real Move-in): the tenant still lives there. A tenant moves out from the day of their date, so on it they are past.
+ * A tenancy that never began (see `isWithdrawn`) and a move-out recorded without details (no Move-in) are not leaving: the first
+ * says nothing of anyone, the second has no details to keep showing.
+ */
+export function isLeaving(t: Pick<Tenancy, "moveIn" | "moveOut">, today: string): boolean {
+  return isValidIsoDay(t.moveIn) && isValidIsoDay(t.moveOut) && t.moveOut > today && !isWithdrawn(t);
+}
+
+/**
+ * The tenant of the portion who is still there but has a Move-out date after `today`: the last such row, and only when the portion
+ * has no open tenancy (a row with no Move-out, which is the tenant who is there now). Null otherwise. The tenant page keeps this
+ * tenant as the current one until their day, and `pastTenancies` leaves them out until then.
+ */
+export function leavingTenancy(all: Tenancy[], portionId: string, today: string): Tenancy | null {
+  if (currentTenancy(all, portionId) !== null) return null;
+  for (let index = all.length - 1; index >= 0; index--) {
+    const candidate = all[index];
+    if (candidate.portionId === portionId && isLeaving(candidate, today)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Closed tenancies of the portion, newest move-out first; equal dates put the higher row first. Given `today`, the tenant who is
+ * still leaving (see `leavingTenancy`) is not past yet and is left out.
+ */
+export function pastTenancies(all: Tenancy[], portionId: string, today?: string): Tenancy[] {
+  const leaving = today === undefined ? null : leavingTenancy(all, portionId, today);
   return all
-    .filter((t) => t.portionId === portionId && t.moveOut !== "")
+    .filter((t) => t.portionId === portionId && t.moveOut !== "" && t !== leaving)
     .sort((a, b) => {
       if (a.moveOut !== b.moveOut) return a.moveOut < b.moveOut ? 1 : -1;
       return b.rowNumber - a.rowNumber;

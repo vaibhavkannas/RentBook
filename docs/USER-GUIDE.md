@@ -26,7 +26,7 @@ If the month already has a payment, RentBook says so and offers **Replace amount
 
 ## Tenant details and moving out
 
-In each opened line, **Details** (or **Add details**, when none are saved) opens the tenant page: phone, move-in date, agreement end, advance and notes. **Edit** changes them and **Save details** saves them. **Move out** records the day the tenant left and what happened to the advance; tap **Record move-out** to save. From the month after the move-out (or that month, if the tenant left on the 1st) the portion shows **Vacant**, and stays so until you add someone with **New tenant**. Past tenants are listed under the details.
+In each opened line, **Details** (or **Add details**, when none are saved) opens the tenant page: phone, move-in date, agreement end, advance and notes. **Edit** changes them and **Save details** saves them. **Move out** records the day the tenant leaves, even one to come, and what happened to the advance; tap **Record move-out** to save. From the month after the move-out (or that month, if the tenant left on the 1st) the portion shows **Vacant**, and stays so until you add someone with **New tenant**. Past tenants, from their move-out day, follow.
 
 **History** lists every change made in the app to a tenant's details, newest first, with who made it and when. A phone number or a note is only said to have changed. Changes typed straight into the Sheet are not listed.
 
@@ -36,7 +36,7 @@ In each opened line, **Details** (or **Add details**, when none are saved) opens
 
 ## Overdue rent, Year at a glance, and Agreements and hikes
 
-These three are under **More**, and only read your Sheet. Each opens with a summary card.
+These three are under **More**, and only read your Sheet.
 
 **Overdue rent** lists who owes what, the most owed first, with each month behind it as a red chip you tap to open that month. Rent is due on the 1st and counts as overdue from the 6th, five days later. Only the current tenant counts. A month is overdue only when no payment is recorded for it, and it then owes the usual rent. A month with any payment recorded is never overdue, even if the amount is not the usual rent. Vacant months, months paid ahead and the advance are never counted. A tenant who has left keeps showing until you record the move-out.
 
@@ -48,7 +48,7 @@ These three are under **More**, and only read your Sheet. Each opens with a summ
 
 For the owner: **More**, then **Portion settings**. For each portion, set **Payments per cycle** (after that many payments the count starts again at 1 and the hike is added) or tick **Count never resets**, set **Hike at each new cycle (%)** (5 for 5%), and tap **Save settings**. Do this before the first payment: the app cannot change a payment count later.
 
-**Add a portion** adds one, with its name, cycle and hike. **Switch off** takes a portion off the month screen when it is no longer rented out; its payments and tenants stay, and it can be switched on again. **Change order** sets the order of the cards.
+**Add a portion** adds one with a name, cycle and hike. **Switch off** takes a portion off the month screen when it is no longer rented out; its payments and tenants stay, and it can be switched on again. **Change order** sets the order of the cards.
 
 ## Set up and Diagnostics
 

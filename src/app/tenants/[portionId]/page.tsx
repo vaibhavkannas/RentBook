@@ -32,6 +32,8 @@ import {
 import { showChangedNotice, tenantsPagePath, TENANCY_CONFLICT_MESSAGE } from "@/lib/tenancy-response";
 import {
   addDetailsHint,
+  changeMoveOutHint,
+  movesOutText,
   advanceOutcome,
   advanceSummary,
   lastUpdatedText,
@@ -194,7 +196,7 @@ export default async function TenantsPage({
         </Notice>
       )}
 
-      {vacantSince && <p className="mt-2 text-sm font-medium">{vacantSinceNote(vacantSince, today, portion.inactive)}</p>}
+      {vacantSince && !current?.moveOut && <p className="mt-2 text-sm font-medium">{vacantSinceNote(vacantSince, today, portion.inactive)}</p>}
 
       <Card as="section" aria-labelledby="current-heading" className="mt-4">
         <SectionLabel id="current-heading" className="mb-1">Current tenancy</SectionLabel>
@@ -202,6 +204,7 @@ export default async function TenantsPage({
         {current ? (
           <>
             <p className="mt-1 break-words font-medium">{current.tenant}</p>
+            {current.moveOut !== "" && <p className="mt-1 break-words text-sm font-medium text-warn-ink">{movesOutText(current.moveOut)}</p>}
             <dl className="mt-2 divide-y divide-line">
               <Detail label="Phone">
                 {phoneLink ? (
@@ -258,7 +261,7 @@ export default async function TenantsPage({
       {current && (
         <Card as="section" aria-labelledby="move-out-heading" className="mt-4">
           <SectionLabel id="move-out-heading" className="mb-1">Move out</SectionLabel>
-          <p className="mt-1 break-words text-sm text-muted">{moveOutHint(current.tenant, portion.name)}</p>
+          <p className="mt-1 break-words text-sm text-muted">{current.moveOut !== "" ? changeMoveOutHint(current.tenant, portion.name, current.moveOut) : moveOutHint(current.tenant, portion.name)}</p>
           <MoveOutForm
             key={`move-out-${current.id}`}
             tenant={current.tenant}
@@ -272,7 +275,7 @@ export default async function TenantsPage({
               hasAdvance: current.advance !== null,
               initialNotes: current.notes,
             }}
-            initial={emptyMoveOutForm(today, current)}
+            initial={{ ...emptyMoveOutForm(today, current), ...(current.moveOut !== "" && { moveOut: current.moveOut }) }}
           />
         </Card>
       )}

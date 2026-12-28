@@ -2,6 +2,8 @@ import { cleanText, requireDay } from "@/lib/domain/input-rules";
 import { findLatestEntry } from "@/lib/domain/month-view";
 import {
   currentTenancy,
+  isLeaving,
+  leavingTenancy,
   isAdvanceStatus,
   MAX_NOTES_LENGTH,
   MAX_RUPEES,
@@ -16,7 +18,7 @@ import {
 import { tenancyLogRows, type TenancyLogRow } from "@/lib/domain/tenancy-log";
 import type { PortionConfig } from "@/lib/domain/types";
 import { lastRentMonth, vacancyOf } from "@/lib/domain/vacancy";
-import { isValidIsoDay, ymKey } from "@/lib/domain/year-month";
+import { isValidIsoDay, todayIso, ymKey } from "@/lib/domain/year-month";
 import { conflict, PAGE_OUT_OF_DATE_MESSAGE, sheetStructure, unknownPortion, validation } from "@/lib/errors";
 import { formatMonthTitle, wholeRupeesMessage } from "@/lib/format";
 import { RELOAD_HINT, reloadThen } from "@/lib/recovery-hint";
@@ -108,15 +110,16 @@ function scheduleTenantOf(snapshot: Snapshot, portionId: string): string | null 
 }
 
 /**
- * The tenancy with this id, which must still be current. If a row was copied by hand and kept its id,
+ * The tenancy with this id, which must still be current: no Move-out date, or one that has not come yet (`isLeaving`: the tenant is
+ * still there, so their details and their date can still be changed). If a row was copied by hand and kept its id,
  * the LAST row with that id is the one that counts, like every other "last row wins" rule of the Sheet.
  */
-function requireOpenTenancy(snapshot: Snapshot, id: string): Tenancy {
+function requireOpenTenancy(snapshot: Snapshot, id: string, today: string): Tenancy {
   const found = snapshot.tenancies.findLast((t) => t.id === id);
   if (!found) {
     throw conflict(`These tenant details are no longer in the Tenants tab in your Sheet. ${reloadThen("check the details")}`);
   }
-  if (found.moveOut !== "") {
+  if (found.moveOut !== "" && !isLeaving(found, today)) {
     throw conflict(`${found.tenant} has already moved out. ${reloadThen("check the details")}`);
   }
   return found;
@@ -211,7 +214,7 @@ async function updateTenancy(
   requireUsableTenants(snapshot);
   requirePortion(snapshot, input.portionId);
 
-  const stored = requireOpenTenancy(snapshot, id);
+  const stored = requireOpenTenancy(snapshot, id, todayIso(stamp.now));
   if (stored.portionId !== input.portionId) {
     throw validation("That tenancy belongs to a different portion.");
   }
@@ -324,7 +327,7 @@ async function moveOutUnchecked(
 
   const snapshot = await loadSnapshot(ctx);
   requireUsableTenants(snapshot);
-  const stored = requireOpenTenancy(snapshot, input.id);
+  const stored = requireOpenTenancy(snapshot, input.id, todayIso(stamp.now));
   requireSeen(stored, input.expectedUpdatedAt);
   if (isValidIsoDay(stored.moveIn) && moveOut < stored.moveIn) {
     throw validation("Move-out date cannot be before the move-in date.", "moveOut");
@@ -466,7 +469,7 @@ async function moveOutWithoutDetailsUnchecked(
 export async function getPortionTenants(
   ctx: SheetsContext,
   portionId: string,
-  options: { minFetchedAt?: number } = {},
+  options: { minFetchedAt?: number; now?: Date } = {},
 ): Promise<PortionTenants> {
   const snapshot = await getSnapshot(ctx, options);
   const portion = requirePortion(snapshot, portionId);
@@ -483,14 +486,20 @@ export async function getPortionTenants(
       tenantsProblem: snapshot.tenantsProblem,
     };
   }
-  const onFile = currentTenancy(snapshot.tenancies, portionId);
-  const matches = onFile !== null && scheduleTenant !== null && sameTenantName(onFile.tenant, scheduleTenant);
+  // A tenant whose Move-out date has not come yet (India's day) is still the current tenant, when the Schedule names them; they
+  // are past from their day. Without such a name match they stay in the past list as before.
+  const today = todayIso(options.now ?? new Date());
+  const open = currentTenancy(snapshot.tenancies, portionId);
+  const named = (t: Tenancy) => scheduleTenant !== null && sameTenantName(t.tenant, scheduleTenant);
+  const leaving = open === null ? leavingTenancy(snapshot.tenancies, portionId, today) : null;
+  const leavingCurrent = leaving !== null && named(leaving) ? leaving : null;
+  const matches = open !== null && named(open);
   return {
     portion,
     scheduleTenant,
-    current: matches ? onFile : null,
-    mismatched: onFile !== null && !matches ? onFile : null,
-    past: pastTenancies(snapshot.tenancies, portionId),
+    current: matches ? open : leavingCurrent,
+    mismatched: open !== null && !matches ? open : null,
+    past: pastTenancies(snapshot.tenancies, portionId, leavingCurrent ? today : undefined),
     vacantSince: vacancyOf(snapshot.rows, snapshot.tenancies, portionId)?.since ?? null,
   };
 }

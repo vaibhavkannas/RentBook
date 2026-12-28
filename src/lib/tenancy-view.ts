@@ -123,6 +123,14 @@ export function moveOutHint(tenant: string, portion: string): string {
   return `Record that ${tenant} has moved out. ${portion} shows as Vacant from the first month that starts on or after the move-out date, until you add a new tenant. Payments already in your Schedule stay.`;
 }
 
+/** Under "Move out" for a tenant whose move-out date is still to come: the date can be changed until the day. */
+export function changeMoveOutHint(tenant: string, portion: string, moveOut: string): string {
+  return `${tenant} is still there and moves out on ${formatDay(moveOut)}. Change the date if it moves; ${portion} shows as Vacant from the first month that starts on or after it. ${tenant} is listed under Past tenants from that day.`;
+}
+
+/** The line under the tenant's name while their move-out date has not come: "Moves out 15 Mar 2027". */
+export const movesOutText = (moveOut: string): string => `Moves out ${formatDay(moveOut)}`;
+
 /** Under "Move out" for a tenant the Schedule names but who has no details on file. */
 export function recordMoveOutHint(tenant: string): string {
   return `Record that ${tenant} has moved out. You don't need to add their details first.`;

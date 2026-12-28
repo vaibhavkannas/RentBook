@@ -6,6 +6,8 @@ import {
   lastUpdatedText,
   MOVE_OUT_OUTCOME_HINT,
   MOVE_OUT_RUPEES_HINT,
+  changeMoveOutHint,
+  movesOutText,
   moveOutHint,
   noCurrentTenancyNote,
   phoneHref,
@@ -349,5 +351,17 @@ describe("tenancyPeriod of a tenancy whose New tenant was undone", () => {
 describe("tenancyPeriod for a move-out recorded without details", () => {
   it("shows a dash for the move-in day it does not have", () => {
     expect(tenancyPeriod("", "2026-10-20")).toBe("— to 20 Oct 2026");
+  });
+});
+
+describe("a move-out date still to come", () => {
+  it("is shown as 'Moves out 15 Mar 2027'", () => {
+    expect(movesOutText("2027-03-15")).toBe("Moves out 15 Mar 2027");
+  });
+
+  it("says the tenant is still there, that the date can change, and when they become a past tenant", () => {
+    expect(changeMoveOutHint("Asha", "Ground floor", "2027-03-15")).toBe(
+      "Asha is still there and moves out on 15 Mar 2027. Change the date if it moves; Ground floor shows as Vacant from the first month that starts on or after it. Asha is listed under Past tenants from that day.",
+    );
   });
 });

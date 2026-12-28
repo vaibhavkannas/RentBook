@@ -264,6 +264,15 @@ describe("agreementAlerts", () => {
   const withEnd = (agreementEnd: string, overrides: Partial<Tenancy> = {}) => [tenancyRow({ agreementEnd, ...overrides })];
   const alerts = (tenancies: Tenancy[], today = TODAY, rows = baseRows()) => agreementAlerts(snapshot(rows, tenancies), today);
 
+  it("keeps watching the agreement of a tenant whose move-out date has not come, and stops from the day", () => {
+    const leaving = withEnd("2026-12-01", { moveOut: "2027-03-15" });
+    expect(alerts(leaving)).toEqual([expect.objectContaining({ tenant: "Asha", days: 45, state: "soon" })]);
+    expect(alerts(leaving, "2027-03-14")).toEqual([expect.objectContaining({ state: "ended" })]);
+    expect(alerts(leaving, "2027-03-15")).toEqual([]);
+    // a move-out recorded without details (no Move-in) is not a tenant who is still there
+    expect(alerts(withEnd("2026-12-01", { moveIn: "", moveOut: "2027-03-15" }))).toEqual([]);
+  });
+
   it("is soon for an end 45 days away", () => {
     expect(alerts(withEnd("2026-12-01"))).toEqual([
       {
@@ -322,9 +331,10 @@ describe("agreementAlerts", () => {
     expect(alerts(withEnd("2026-12-01", { tenant: "Dev" }), TODAY, rows)).toHaveLength(1);
   });
 
-  it("has no alert for a tenancy that has a move-out, even one still to come", () => {
-    expect(alerts(withEnd("2026-12-01", { moveOut: "2026-11-30" }))).toEqual([]);
-    expect(alerts(withEnd("2026-10-05", { moveOut: "2026-10-06" }))).toEqual([]);
+  // Changed on purpose: a move-out still to come used to end the alert at once; the tenant is there until the day (see leavingTenancy).
+  it("has no alert for a tenancy whose move-out date has come (the day itself or before), or is not a day", () => {
+    expect(alerts(withEnd("2026-12-01", { moveOut: "2026-10-17" }))).toEqual([]);
+    expect(alerts(withEnd("2026-10-05", { moveOut: "2026-10-16" }))).toEqual([]);
     expect(alerts(withEnd("2026-12-01", { moveOut: "soon" }))).toEqual([]);
   });
 

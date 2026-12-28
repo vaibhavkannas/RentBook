@@ -3,6 +3,8 @@ import {
   ADVANCE_STATUSES,
   currentTenancy,
   isAdvanceStatus,
+  isLeaving,
+  leavingTenancy,
   isWithdrawn,
   MAX_RUPEES,
   newTenancyId,
@@ -334,5 +336,51 @@ describe("a tenancy that never began (its New tenant was undone)", () => {
     for (const moveOut of ["", "2026-11-01", "2026-11-02", "2026-10-30", "soon"]) expect(is("2026-11-01", moveOut), moveOut).toBe(false);
     for (const moveIn of ["", "soon", "2026-02-30"]) expect(is(moveIn, "2026-10-31"), moveIn).toBe(false);
     expect(is("0001-01-01", "0000-12-31")).toBe(false);
+  });
+});
+
+describe("a tenant with a Move-out date still to come (India's today)", () => {
+  const TODAY = "2026-10-17";
+  const leaving = (overrides: Partial<Tenancy> = {}) => tenancy({ moveOut: "2027-03-15", ...overrides });
+
+  it("is leaving until the day of the date, and past from that day", () => {
+    expect(isLeaving(leaving(), TODAY)).toBe(true);
+    expect(isLeaving(leaving({ moveOut: "2026-10-18" }), TODAY)).toBe(true);
+    expect(isLeaving(leaving({ moveOut: "2026-10-17" }), TODAY)).toBe(false);
+    expect(isLeaving(leaving({ moveOut: "2026-10-16" }), TODAY)).toBe(false);
+    expect(isLeaving(tenancy(), TODAY)).toBe(false);
+  });
+
+  it("is not leaving when there are no details to keep (no Move-in), or the tenancy never began", () => {
+    expect(isLeaving(leaving({ moveIn: "" }), TODAY)).toBe(false);
+    expect(isLeaving(tenancy({ moveIn: "2027-04-01", moveOut: "2027-03-31" }), TODAY)).toBe(false);
+  });
+
+  it("stays the current tenant, out of the past tenants, until the day", () => {
+    const row = leaving();
+    expect(leavingTenancy([row], "p1", TODAY)).toBe(row);
+    expect(pastTenancies([row], "p1", TODAY)).toEqual([]);
+    expect(leavingTenancy([row], "p1", "2027-03-15")).toBeNull();
+    expect(pastTenancies([row], "p1", "2027-03-15")).toEqual([row]);
+    expect(leavingTenancy([row], "p2", TODAY)).toBeNull();
+  });
+
+  it("without a today, the past tenants are as they always were", () => {
+    const row = leaving();
+    expect(pastTenancies([row], "p1")).toEqual([row]);
+  });
+
+  it("is not the current tenant when the portion has an open tenancy: that one is, and the leaving one is a past tenancy", () => {
+    const old = leaving({ rowNumber: 2, id: "t-old" });
+    const open = tenancy({ rowNumber: 3, id: "t-new", tenant: "Hari", moveIn: "2026-10-01" });
+    expect(leavingTenancy([old, open], "p1", TODAY)).toBeNull();
+    expect(pastTenancies([old, open], "p1", TODAY)).toEqual([old]);
+  });
+
+  it("takes the last of two leaving rows, and the other stays past", () => {
+    const a = leaving({ rowNumber: 2, id: "t-a", tenant: "Asha" });
+    const b = leaving({ rowNumber: 3, id: "t-b", tenant: "Hari", moveOut: "2027-05-01" });
+    expect(leavingTenancy([a, b], "p1", TODAY)).toBe(b);
+    expect(pastTenancies([a, b], "p1", TODAY)).toEqual([a]);
   });
 });

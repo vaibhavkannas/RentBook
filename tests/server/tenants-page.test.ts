@@ -433,6 +433,44 @@ describe("the tenant details page: moving out and vacancy", () => {
       expect(html).not.toContain("stops showing as Vacant");
     });
 
+    describe("a tenant whose move-out date has not come (the service keeps them as the current tenant)", () => {
+      const LEAVING = tenancy({ moveOut: "2027-03-15" });
+      beforeEach(() => {
+        vi.setSystemTime(new Date("2026-10-17T06:00:00Z"));
+        mocks.getPortionTenants.mockResolvedValue(data({ current: LEAVING, past: [], vacantSince: "2027-03-15" }));
+      });
+
+      it("shows them as the current tenant with 'Moves out 15 Mar 2027', and no Past tenants entry", async () => {
+        const html = await render();
+        expect(html).toContain("Moves out 15 Mar 2027");
+        expect(html.indexOf("Moves out 15 Mar 2027")).toBeGreaterThan(html.indexOf('id="current-heading"'));
+        expect(html.indexOf("Moves out 15 Mar 2027")).toBeLessThan(html.indexOf('id="past-heading"'));
+        expect(html).toContain("No past tenants yet.");
+        expect(html).toContain("Moved in");
+      });
+
+      it("does not say it twice at the top, and does not claim a vacancy or invite the next tenant", async () => {
+        const html = await render();
+        expect(html).not.toContain("Moves out on 15 Mar 2027.");
+        expect(html).not.toContain("Vacant since");
+        expect(html).not.toContain("Add the next tenant");
+      });
+
+      it("keeps the edit form and offers the move-out form to change the date, starting from it", async () => {
+        const html = await render();
+        expect(html).toContain('id="move-out-heading"');
+        expect(html).toContain("Asha is still there and moves out on 15 Mar 2027.");
+        const found = await tree();
+        expect((found.find((element) => element.type === MoveOutForm)?.props.initial as { moveOut: string }).moveOut).toBe("2027-03-15");
+        expect(found.some((element) => element.type === TenancyForm)).toBe(true);
+      });
+
+      it("does not show the line for a tenant with no move-out date", async () => {
+        mocks.getPortionTenants.mockResolvedValue(data({ current: tenancy(), vacantSince: null }));
+        expect(await render()).not.toContain("Moves out ");
+      });
+    });
+
     describe("a move-out dated after today", () => {
       beforeEach(() => {
         vi.setSystemTime(new Date("2026-10-17T06:00:00Z"));
