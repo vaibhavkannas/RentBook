@@ -159,15 +159,15 @@ describe("a New tenant that is undone", () => {
     expect(await months(ctx)).toEqual(ALL_DUE);
   });
 
-  it("opens nothing while the portion has an open tenancy that the New tenant did not add, and changes no row", async () => {
-    const { fake, ctx } = await ready();
+  it("takes back details added to the New tenant later, when the Schedule holds no other payment of that name, and opens the old tenant", async () => {
+    const { ctx } = await ready();
     await saveAsha(ctx);
     await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000 });
     await saveTenancy(ctx, { portionId: "p1", tenant: "Hari", fields: { moveIn: "2026-10-01" } }, stamp());
-    const before = structuredClone(fake.tabs.get(TENANTS_TAB));
     await undoPayment(ctx, { month: OCT, portionId: "p1", expected: { tenant: "Hari", count: 1, amount: 6000 } }, payOptions());
-    expect(fake.tabs.get(TENANTS_TAB)).toEqual(before);
-    // the portion has a current tenancy (Hari's), so nothing is vacant
+    const rows = (await readTenancies(ctx.gateway)).filter((t) => t.portionId === "p1");
+    expect(rows.map((t) => [t.tenant, t.moveOut])).toEqual([["Asha", ""], ["Hari", "2026-09-30"]]);
+    // Asha is the current tenant again, and nobody reads as having left
     expect((await getMonthView(ctx, NOV)).cards[0].status).toBe("pending");
   });
 

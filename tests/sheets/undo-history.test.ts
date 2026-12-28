@@ -160,7 +160,7 @@ describe("an undo that opens nothing", () => {
     expect(result).not.toHaveProperty("historyRows");
   });
 
-  it("adds nothing for a first payment that closed no tenancy, or when the portion has another open tenancy", async () => {
+  it("adds nothing for a first payment that closed no tenancy, and records the rows of one whose details came later", async () => {
     const { fake, ctx } = await ready();
     // no tenancy at all: the New tenant closes nothing
     await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000 });
@@ -168,14 +168,15 @@ describe("an undo that opens nothing", () => {
     expect(result).not.toHaveProperty("historyWritten");
     expect(logged(fake)).toEqual([]);
 
-    // details added after the New tenant: the portion has an open tenancy that the undo does not touch, so nothing is opened
+    // details added after the New tenant, with no other payment of that name in the Schedule: the undo takes them back and
+    // opens Asha again, and records both rows
     await saveAsha(ctx);
     await pay(ctx, { month: OCT, newTenantName: "Hari", amount: 6000 });
     await saveTenancy(ctx, { portionId: "p1", tenant: "Hari", fields: { moveIn: "2026-10-01" } }, stamp());
     const before = logged(fake).length;
     const second = await undoHari(ctx);
-    expect(second).not.toHaveProperty("historyWritten");
-    expect(logged(fake)).toHaveLength(before);
+    expect(second).toMatchObject({ historyWritten: true });
+    expect(logged(fake)).toHaveLength(before + 2);
   });
 
   it("adds nothing for a row the read back did not show opened", async () => {

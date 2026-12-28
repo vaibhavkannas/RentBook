@@ -209,12 +209,16 @@ export type TenancyTakenBack = { tenancy: Tenancy; moveOut: string };
  * What a request added is known by the tenant's name and the request's stamp in the row, or, when the row was saved again since,
  * in its Added row of the Tenancy Log (`log`). What it closed is known by `closedByRequest`, or by its Closed row of the log.
  * `needsLog` says that a row could be told only by the log, and none was given.
+ *
+ * `gone` is the name of the undone tenant when the Schedule holds no other payment of that name in the portion: such a tenant
+ * never came, so any open row of their name is withdrawn as well, whoever added it and whenever. Null when they have other payments.
  */
 function takeBack(
   tenancies: Tenancy[],
   portionId: string,
   requests: NewTenantRequest[],
   log: TenancyLogItem[] | null,
+  gone: string | null,
 ): { withdraw: Tenancy[]; reopen: Tenancy[]; needsLog: boolean } {
   let needsLog = false;
   const logged = (action: "Added" | "Closed", t: Tenancy, request: NewTenantRequest) => {
@@ -253,6 +257,13 @@ function takeBack(
       if (byDay.has(t) || logged("Closed", t, request)) closed.add(t);
     }
   }
+  // The Schedule holds no payment of the undone tenant any more (`gone` is their name): they never came, so every open row of that
+  // name is withdrawn too, details added later on the tenant page included. A row with no real move-in day is left to the owner.
+  if (gone !== null) {
+    for (const t of tenancies) {
+      if (t.portionId === portionId && t.moveOut === "" && sameTenantName(t.tenant, gone) && isValidIsoDay(t.moveIn)) added.add(t);
+    }
+  }
   // A tenancy the owner has moved out since is not a New tenant's any more: its move-out is a fact.
   const withdraw = [...added].filter((t) => t.moveOut === "" || closed.has(t));
   // Beside another open tenancy (details added later, a row typed by hand) nothing is opened.
@@ -275,11 +286,12 @@ function takeBack(
 export async function takeBackNewTenant(
   gateway: SheetsGateway,
   tenancies: Tenancy[],
-  input: { portionId: string; requests: NewTenantRequest[]; readLog: () => Promise<TenancyLogItem[]> },
+  input: { portionId: string; requests: NewTenantRequest[]; readLog: () => Promise<TenancyLogItem[]>; gone?: string | null },
   stamp: WriteStamp,
 ): Promise<{ done: TenancyTakenBack[]; notConfirmed: number }> {
-  let plan = takeBack(tenancies, input.portionId, input.requests, null);
-  if (plan.needsLog) plan = takeBack(tenancies, input.portionId, input.requests, await input.readLog());
+  const gone = input.gone ?? null;
+  let plan = takeBack(tenancies, input.portionId, input.requests, null, gone);
+  if (plan.needsLog) plan = takeBack(tenancies, input.portionId, input.requests, await input.readLog(), gone);
   const changes: TenancyTakenBack[] = [
     ...plan.withdraw.map((tenancy) => ({ tenancy, moveOut: withdrawnMoveOut(tenancy.moveIn) })),
     ...plan.reopen.map((tenancy) => ({ tenancy, moveOut: "" })),

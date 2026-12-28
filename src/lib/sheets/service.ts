@@ -866,10 +866,14 @@ async function reopenAfterUndo(
     if (requests.length === 0) return null;
     // Read the Tenants tab again right before writing to it: the rows to change are found where they are now.
     const tenancies = await readTenancies(ctx.gateway);
+    // After the undo, does the Schedule still name this tenant for the portion in any month? If not, they never came.
+    const stillNamed = loaded.rows.some(
+      (row) => compareYm(row.month, month) !== 0 && sameTenantName(row.entries.get(portion.id)?.tenant ?? "", removed.tenant),
+    );
     const { done, notConfirmed } = await takeBackNewTenant(
       ctx.gateway,
       tenancies,
-      { portionId: portion.id, requests, readLog: () => tenancyLogForUndo(ctx) },
+      { portionId: portion.id, requests, readLog: () => tenancyLogForUndo(ctx), gone: stillNamed ? null : removed.tenant },
       { now: options.now, updatedBy: options.loggedBy },
     );
     if (notConfirmed > 0) {

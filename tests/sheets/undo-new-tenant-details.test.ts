@@ -254,13 +254,86 @@ describe("undoing a New tenant with details on a let portion", () => {
     expect((await tenancies(ctx)).filter((t) => t.moveOut === "")).toEqual([]);
   });
 
-  it("opens nothing, and takes nothing back, beside an open row that no New tenant of the month made", async () => {
+  it("takes back details added later on the tenant page, when the Schedule holds no other payment of that tenant, and opens the old tenant again", async () => {
     const { ctx } = await letToAsha();
     await pay(ctx, { newTenantName: "Farid" });
-    // the details came later, with Add details: they are the owner's own
+    // the details came later, with Add details
     await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
     await undo(ctx, "Farid");
-    expect(await stays(ctx)).toEqual([["Asha", "2026-01-15", "2026-11-05"], ["Farid", "2026-11-05", ""]]);
+    expect(await stays(ctx)).toEqual([["Asha", "2026-01-15", ""], ["Farid", "2026-11-05", "2026-11-04"]]);
+    expect(await cards(ctx)).toEqual(LET);
+  });
+
+  it("leaves details added later alone when the tenant has other payments in the Schedule", async () => {
+    const { ctx } = await letToAsha();
+    // Asha has paid August and September: a New tenant of the same name starts her count again, and her details are hers
+    await pay(ctx, { newTenantName: "ASHA" });
+    const before = await stays(ctx);
+    await undo(ctx, "ASHA");
+    expect(await stays(ctx)).toEqual(before);
+  });
+});
+
+describe("undoing a New tenant whose details were added afterwards", () => {
+  /** Asha's last rent is September and she moved out on the 20th (the vacant portion of the sections above). */
+  async function vacantAfterAsha() {
+    const { fake, ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    return { fake, ctx };
+  }
+
+  it("is vacant again, owes nothing for the departed tenant, and refuses a plain log, on a vacant portion", async () => {
+    const { ctx } = await vacantAfterAsha();
+    const before = { cards: await cards(ctx), overdue: await overdue(ctx) };
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    await undo(ctx, "Farid");
+    expect({ cards: await cards(ctx), overdue: await overdue(ctx) }).toEqual({ cards: VACANT, overdue: [] });
+    expect(before).toEqual({ cards: VACANT, overdue: [] });
+    expect(await stays(ctx)).toEqual([["Asha", "", "2026-09-20"], ["Farid", "2026-11-05", "2026-11-04"]]);
+    await expect(pay(ctx, { amount: 5450 })).rejects.toThrow("is vacant in November 2026");
+    expect(await getPortionTenants(ctx, "p1")).toMatchObject({ current: null, vacantSince: "2026-09-20" });
+  });
+
+  it("is recorded in the Tenancy Log as an edit of the row's Move-out date, by who undid it", async () => {
+    const { fake, ctx } = await vacantAfterAsha();
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    const farid = (await tenancies(ctx))[1];
+    const logged = history(fake).length;
+    await undo(ctx, "Farid", { by: MEMBER });
+    expect(history(fake).slice(logged)).toEqual([[farid.id, "p1", "Edited", "Move-out date", "", "2026-11-04", MEMBER]]);
+  });
+
+  it("still takes it back when the Tenancy Log cannot be read", async () => {
+    const { fake, ctx } = await vacantAfterAsha();
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    const read = fake.getValues.bind(fake);
+    fake.getValues = async (tab, a1, render) => {
+      if (tab === TENANCY_LOG_TAB && a1 === "A1:H") throw new Error("getValues failed on the Tenancy Log");
+      return read(tab, a1, render);
+    };
+    await undo(ctx, "Farid");
+    expect((await stays(ctx))[1]).toEqual(["Farid", "2026-11-05", "2026-11-04"]);
+  });
+
+  it("leaves the details alone when the undo itself could not be confirmed, and a later undo takes them back", async () => {
+    const { fake, ctx } = await vacantAfterAsha();
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    const write = fake.updateValues.bind(fake);
+    let fail = true;
+    fake.updateValues = async (writes) => {
+      if (fail && writes.some((item) => item.tab === "Schedule")) throw new Error("write failed");
+      return write(writes);
+    };
+    await expect(undo(ctx, "Farid")).rejects.toThrow();
+    fail = false;
+    expect((await stays(ctx))[1]).toEqual(["Farid", "2026-11-05", ""]);
+    await undo(ctx, "Farid");
+    expect((await stays(ctx))[1]).toEqual(["Farid", "2026-11-05", "2026-11-04"]);
+    expect(await cards(ctx)).toEqual(VACANT);
   });
 });
 
@@ -297,7 +370,8 @@ describe("when the tenancy cannot be taken back", () => {
       return read(tab, a1, render);
     };
     expect(await undo(ctx, "Farid")).toMatchObject({ removed: { tenant: "Farid" }, logWritten: true });
-    expect((await stays(ctx))[0][2]).toBe("");
+    // Farid has no other payment: his row is withdrawn without the Tenancy Log
+    expect((await stays(ctx))[0][2]).toBe("2026-11-04");
     const lines = loggedLines(logs.warn);
     expect(lines).toEqual([expect.objectContaining({ event: "tenancy-reopen-log-unread" })]);
     expect(JSON.stringify(lines)).not.toMatch(/Asha|Farid|99[89]/);
