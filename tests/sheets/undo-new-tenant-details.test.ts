@@ -310,10 +310,10 @@ describe("undoing a New tenant whose details were added afterwards", () => {
     const { fake, ctx } = await vacantAfterAsha();
     await pay(ctx, { newTenantName: "Farid" });
     await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
-    const read = fake.getValues.bind(fake);
-    fake.getValues = async (tab, a1, render) => {
-      if (tab === TENANCY_LOG_TAB && a1 === "A1:H") throw new Error("getValues failed on the Tenancy Log");
-      return read(tab, a1, render);
+    const readMany = fake.getManyValues.bind(fake);
+    fake.getManyValues = async (requests, render) => {
+      if (requests.some((request) => request.tab === TENANCY_LOG_TAB)) throw new Error("getManyValues failed on the Tenancy Log");
+      return readMany(requests, render);
     };
     await undo(ctx, "Farid");
     expect((await stays(ctx))[1]).toEqual(["Farid", "2026-11-05", "2026-11-04"]);
@@ -423,7 +423,7 @@ describe("the card, the month screen's own picture of an undo, and the server ag
     await pay(ctx, { newTenantName: "Farid" });
     await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
     const { before, shown, real } = await bothAfterUndo(ctx, "Farid");
-    expect(before.undoTakesDetails).toBe(true);
+    expect(before.undoWithdraws).toEqual(["Farid"]);
     expect(shown).toEqual(real);
     expect(real[0]).toBe("vacant");
   });
@@ -434,7 +434,7 @@ describe("the card, the month screen's own picture of an undo, and the server ag
     await pay(ctx, { newTenantName: "Asha" });
     await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: ONLY_PHONE }, saves());
     const { before, shown, real } = await bothAfterUndo(ctx, "Asha");
-    expect(before.undoTakesDetails).toBeUndefined();
+    expect(before.undoWithdraws).toBeUndefined();
     expect(shown).toEqual(real);
     expect(real).toEqual(["pending", "Asha"]);
     expect((await stays(ctx)).at(-1)).toEqual(["Asha", "2026-11-05", ""]);
@@ -448,7 +448,7 @@ describe("the card, the month screen's own picture of an undo, and the server ag
     const before = await cardOf(ctx);
     expect(before.entry).toMatchObject({ tenant: "Asha", count: 1 });
     expect(before.tenancy).not.toBeNull();
-    expect(before.undoTakesDetails).toBeUndefined();
+    expect(before.undoWithdraws).toBeUndefined();
   });
 
   it("a Replaced typo: the picture shows the portion vacant, as the server does", async () => {
@@ -468,7 +468,7 @@ describe("the card, the month screen's own picture of an undo, and the server ag
     fake.tabs.get("Schedule")![3].splice(1, 3, "Farid", 1, "6,000");
     await pay(ctx, { newTenantName: "Farid" });
     await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
-    expect((await cardOf(ctx)).undoTakesDetails).toBeUndefined();
+    expect((await cardOf(ctx)).undoWithdraws).toBeUndefined();
   });
 });
 
@@ -483,10 +483,10 @@ describe("when the tenancy cannot be taken back", () => {
     const { fake, ctx } = await ready();
     await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: ASHA }, saves());
     await pay(ctx, { newTenantName: "Farid", tenancy: { moveIn: "2026-11-01" } });
-    const read = fake.getValues.bind(fake);
-    fake.getValues = async (tab, a1, render) => {
-      if (tab === TENANCY_LOG_TAB && a1 === "A1:H") throw new Error("getValues failed on the Tenancy Log");
-      return read(tab, a1, render);
+    const readMany = fake.getManyValues.bind(fake);
+    fake.getManyValues = async (requests, render) => {
+      if (requests.some((request) => request.tab === TENANCY_LOG_TAB)) throw new Error("getManyValues failed on the Tenancy Log");
+      return readMany(requests, render);
     };
     await undo(ctx, "Farid");
     expect(await stays(ctx)).toEqual([["Asha", "2026-01-15", ""], ["Farid", "2026-11-01", "2026-10-31"]]);
@@ -499,16 +499,16 @@ describe("when the tenancy cannot be taken back", () => {
     await saveTenancy(
       ctx, { portionId: "p1", tenant: "Farid", id: farid.id, expectedUpdatedAt: farid.updatedAt, fields: { phone: "998", moveIn: "2026-11-05" } }, saves(),
     );
-    const read = fake.getValues.bind(fake);
-    fake.getValues = async (tab, a1, render) => {
-      if (tab === TENANCY_LOG_TAB && a1 === "A1:H") throw new Error("getValues failed on the Tenancy Log");
-      return read(tab, a1, render);
+    const readMany = fake.getManyValues.bind(fake);
+    fake.getManyValues = async (requests, render) => {
+      if (requests.some((request) => request.tab === TENANCY_LOG_TAB)) throw new Error("getManyValues failed on the Tenancy Log");
+      return readMany(requests, render);
     };
     expect(await undo(ctx, "Farid")).toMatchObject({ removed: { tenant: "Farid" }, logWritten: true });
     // Farid has no other payment: his row is withdrawn without the Tenancy Log
     expect((await stays(ctx))[0][2]).toBe("2026-11-04");
     const lines = loggedLines(logs.warn);
-    expect(lines).toEqual([expect.objectContaining({ event: "tenancy-reopen-log-unread" })]);
+    expect(lines).toEqual([expect.objectContaining({ event: "undo-facts-unread" })]);
     expect(JSON.stringify(lines)).not.toMatch(/Asha|Farid|99[89]/);
   });
 });

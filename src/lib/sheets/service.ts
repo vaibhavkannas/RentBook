@@ -9,11 +9,11 @@ import {
   hasLaterEntryOfTenant,
   LATER_ENTRY_LOG_REASON,
   LATER_ENTRY_REASON,
-  missingRowMessage,
+  missingRowReason,
 } from "@/lib/domain/month-view";
 import { nextCount, sumAmounts } from "@/lib/domain/rent-rules";
 import { occupancyFor } from "@/lib/domain/vacancy";
-import { namesThatNeverCame } from "@/lib/domain/new-tenant-undo";
+import { decideUndo, NO_UNDO_FACTS, requestsSince, type PaymentLogLine, type UndoFacts } from "@/lib/domain/new-tenant-undo";
 import { MAX_RUPEES, sameTenantName, type Tenancy, type TenancyFields } from "@/lib/domain/tenancy";
 import { tenancyLogRows, type TenancyLogRow } from "@/lib/domain/tenancy-log";
 import type {
@@ -90,6 +90,8 @@ export type SheetsContext = {
   settingsCache?: SnapshotCache<PortionConfig[]>;
   /** Short-lived copy of the Tenancy Log, for the History on the tenant page. */
   tenancyLogCache?: SnapshotCache<TenancyLogRead>;
+  /** The logs the month screen reads for what an undo of a New tenant would do (see `getUndoFacts`). */
+  undoFactsCache?: SnapshotCache<UndoFacts>;
 };
 
 /**
@@ -105,6 +107,62 @@ function parseTenanciesOrProblem(values: unknown[][]): Pick<Snapshot, "tenancies
     }
     throw error;
   }
+}
+
+/** The two logs as far as the undo of a New tenant needs them. A Tenancy Log with wrong headers says nothing (it is not guessed at). */
+function readUndoFacts(paymentsLog: unknown[][], tenancyLog: unknown[][]): UndoFacts {
+  const payments: PaymentLogLine[] = paymentsLog.slice(1).map((row) => ({
+    savedAt: text(row[0]),
+    month: text(row[1]),
+    portion: text(row[2]),
+    tenant: text(row[3]),
+    count: row[5],
+    dateReceived: text(row[6]),
+    loggedBy: text(row[7]),
+    action: text(row[8]),
+  }));
+  const parsed = parseTenancyLog(tenancyLog);
+  return { payments, tenancyLog: parsed.problem === undefined ? parsed.items : [] };
+}
+
+/**
+ * The Payments Log and the Tenancy Log as the undo of a New tenant reads them, in one call. Never part of the snapshot (a deleted
+ * or damaged log tab must not stop a page): when they cannot be read the answer is "nothing known", and an undo then takes
+ * back nothing from the Tenants tab, and the card says nothing of it.
+ */
+async function readUndoFactsFresh(ctx: SheetsContext): Promise<UndoFacts> {
+  try {
+    const [payments, tenancyLog] = await ctx.gateway.getManyValues(
+      [
+        { tab: LOG_TAB, a1: "A1:I" },
+        { tab: TENANCY_LOG_TAB, a1: TENANCY_LOG_RANGE },
+      ],
+      "UNFORMATTED_VALUE",
+    );
+    return readUndoFacts(payments ?? [], tenancyLog ?? []);
+  } catch (error) {
+    logEvent("warn", "undo-facts-unread", errorLogFields(error, "The Tenancy Log could not be read, so an undo looks only at the Payments Log and the stamps in the Tenants tab"));
+  }
+  // Without the Tenancy Log the rows that still carry their request's own stamp can be told; no more.
+  try {
+    return readUndoFacts(await ctx.gateway.getValues(LOG_TAB, "A1:I", "UNFORMATTED_VALUE"), []);
+  } catch (error) {
+    logEvent("warn", "undo-facts-unread", errorLogFields(error, "The Payments Log could not be read, so what undoing a New tenant takes back is not known"));
+    return NO_UNDO_FACTS;
+  }
+}
+
+/** Whether a month view has a paid first payment of a portion that has Tenants rows: the only card an undo of a New tenant can change. */
+export function viewsNeedUndoFacts(views: readonly MonthView[], tenancies: readonly Tenancy[]): boolean {
+  return tenancies.length > 0 && views.some((view) => view.cards.some((card) => card.entry?.count === 1));
+}
+
+/**
+ * What the month screen needs to say what undoing a New tenant would do (the undo sentence and the vacant picture), kept for 15
+ * seconds like the snapshot and thrown away by every write. Read only when `viewsNeedUndoFacts` says a card can use it.
+ */
+export async function getUndoFacts(ctx: SheetsContext, options: { minFetchedAt?: number } = {}): Promise<UndoFacts> {
+  return ctx.undoFactsCache ? ctx.undoFactsCache.get(options.minFetchedAt) : readUndoFactsFresh(ctx);
 }
 
 /**
@@ -123,7 +181,11 @@ export async function loadSnapshot(ctx: SheetsContext): Promise<Snapshot> {
     "UNFORMATTED_VALUE",
   );
   const portions = parseSettings(await withPercentHikes(ctx.gateway, settings));
-  return { portions, ...parseSchedule(schedule, portions, ctx.totalHeader), ...parseTenanciesOrProblem(tenants) };
+  return {
+    portions,
+    ...parseSchedule(schedule, portions, ctx.totalHeader),
+    ...parseTenanciesOrProblem(tenants),
+  };
 }
 
 export const SNAPSHOT_TTL_MS = 15_000;
@@ -134,6 +196,7 @@ export function withSnapshotCache(ctx: SheetsContext, ttlMs = SNAPSHOT_TTL_MS): 
   ctx.activityCache = createSnapshotCache(() => loadActivity(ctx), ttlMs);
   ctx.settingsCache = createSnapshotCache(() => loadSettings(ctx), ttlMs);
   ctx.tenancyLogCache = createSnapshotCache(() => loadTenancyLog(ctx), ttlMs);
+  ctx.undoFactsCache = createSnapshotCache(() => readUndoFactsFresh(ctx), ttlMs);
   return ctx;
 }
 
@@ -143,6 +206,7 @@ export function invalidateCaches(ctx: SheetsContext): void {
   ctx.activityCache?.invalidate();
   ctx.settingsCache?.invalidate();
   ctx.tenancyLogCache?.invalidate();
+  ctx.undoFactsCache?.invalidate();
 }
 
 /**
@@ -160,7 +224,11 @@ export async function getMonthView(
   options: { minFetchedAt?: number } = {},
 ): Promise<MonthView> {
   const { portions, rows, tenancies, cellsToFix } = await getSnapshot(ctx, options);
-  return deriveMonthView(rows, portions, month, tenancies, cellsToFix);
+  const view = deriveMonthView(rows, portions, month, tenancies, cellsToFix);
+  // A first payment's card says what undoing it would do, which the two logs tell: they are read only for such a card.
+  return viewsNeedUndoFacts([view], tenancies)
+    ? deriveMonthView(rows, portions, month, tenancies, cellsToFix, await getUndoFacts(ctx, options))
+    : view;
 }
 
 async function loadSettings(ctx: SheetsContext): Promise<PortionConfig[]> {
@@ -264,9 +332,8 @@ async function ensureMonthRow(
   // Month rows are only ever added in order, so a month with no row of its own is refused unless it is
   // the very next one. The words say what to do: add the row by hand, or log the earlier month first.
   const title = formatMonthTitle(month);
-  if (compareYm(month, last.month) <= 0) {
-    throw validation(missingRowMessage(month, last.month));
-  }
+  const missing = missingRowReason(loaded.rows, month);
+  if (missing !== undefined) throw validation(missing);
   const following = addMonths(last.month, 1);
   if (compareYm(month, following) > 0) {
     throw validation(
@@ -798,48 +865,13 @@ async function undoPaymentUnchecked(
     options.loggedBy,
     "Undone",
   ];
+  // The logs as they are before this undo's own Undone row: the requests that made the entry are those since the one before it.
+  const facts = existing.count === 1 ? await readUndoFactsFresh(ctx) : NO_UNDO_FACTS;
   const logWritten = await appendLogRow(ctx.gateway, logRow, options.retryDelayMs ?? 400);
   // After the Undone row, like the tenancy work of a payment: a slow Google cannot cost the row and its retry token.
-  const history = await reopenAfterUndo(ctx, loaded, portion, input.month, existing, options);
+  const history = await reopenAfterUndo(ctx, loaded, portion, input.month, existing, options, facts);
   // An undo that opened no tenancy has no history: its answer has no history fields, as a plain payment's has none.
   return { removed: existing, logWritten, logRow, ...history };
-}
-
-/**
- * The Payments Log rows that may have made this entry as a first payment: every "Logged" or "Edited" row (a New tenant confirmed
- * with Replace is logged as Edited, and so is an edit of the amount) for the month, the portion and payment 1, newest first. They
- * can name different tenants: a New tenant entered over another one of the same month made the entry too, and the undo clears it
- * all. Each gives the moment and person of the request, the tenant and the date received. Empty when the log has none (the rows
- * never saved, or the portion was renamed since).
- */
-async function loggedRequestsOf(ctx: SheetsContext, portion: PortionConfig, month: YearMonth): Promise<NewTenantRequest[]> {
-  const rows = await ctx.gateway.getValues(LOG_TAB, "A1:I", "UNFORMATTED_VALUE");
-  const found: NewTenantRequest[] = [];
-  for (let index = rows.length - 1; index > 0; index--) {
-    const row = rows[index];
-    const action = text(row[8]);
-    if (
-      (action === "Logged" || action === "Edited") &&
-      text(row[1]) === ymKey(month) &&
-      text(row[2]) === portion.name &&
-      row[5] === 1
-    ) {
-      found.push({ savedAt: text(row[0]), loggedBy: text(row[7]), tenant: text(row[3]), dateReceived: text(row[6]) });
-    }
-  }
-  return found;
-}
-
-/** The Tenancy Log's rows for an undo that has to look there, or none when it cannot be used: the undo goes on without it. */
-async function tenancyLogForUndo(ctx: SheetsContext): Promise<TenancyLogItem[]> {
-  try {
-    const { items, problem } = parseTenancyLog(await ctx.gateway.getValues(TENANCY_LOG_TAB, TENANCY_LOG_RANGE, "UNFORMATTED_VALUE"));
-    if (problem === undefined) return items;
-    logEvent("warn", "tenancy-reopen-log-unread", { message: "The Tenancy Log's headers are wrong, so an undo could not look there for what a New tenant wrote" });
-  } catch (error) {
-    logEvent("warn", "tenancy-reopen-log-unread", errorLogFields(error, "The Tenancy Log could not be read, so an undo could not look there for what a New tenant wrote"));
-  }
-  return [];
 }
 
 /**
@@ -861,21 +893,25 @@ async function reopenAfterUndo(
   month: YearMonth,
   removed: PortionEntry,
   options: LogPaymentOptions,
+  facts: UndoFacts,
 ): Promise<HistoryOutcome | null> {
   if (removed.count !== 1 || !loaded.tenancies.some((t) => t.portionId === portion.id)) return null;
   try {
-    const requests = await loggedRequestsOf(ctx, portion, month);
+    const requests = requestsSince(facts.payments, portion.name, month);
     if (requests.length === 0) return null;
     // Read the Tenants tab again right before writing to it: the rows to change are found where they are now.
     const tenancies = await readTenancies(ctx.gateway);
-    // The tenants who never came: no other payment of their name is in the Schedule (the request's own names, a typo that a Replace closed included).
-    const gone = namesThatNeverCame(loaded.rows, portion.id, month, [removed.tenant, ...requests.map((r) => r.tenant)], loaded.cellsToFix ?? []);
-    const { done, notConfirmed } = await takeBackNewTenant(
-      ctx.gateway,
+    const decision = decideUndo({
+      rows: loaded.rows,
+      month,
+      portionId: portion.id,
+      tenant: removed.tenant,
       tenancies,
-      { portionId: portion.id, requests, readLog: () => tenancyLogForUndo(ctx), gone },
-      { now: options.now, updatedBy: options.loggedBy },
-    );
+      requests,
+      tenancyLog: facts.tenancyLog,
+      cellsToFix: loaded.cellsToFix,
+    });
+    const { done, notConfirmed } = await takeBackNewTenant(ctx.gateway, decision, { now: options.now, updatedBy: options.loggedBy });
     if (notConfirmed > 0) {
       logEvent("warn", "tenancy-reopen-not-confirmed", {
         message: `The payment was undone and ${notConfirmed} tenancy row(s) were written to be opened again or withdrawn, but a read back did not show it`,

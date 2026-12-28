@@ -273,12 +273,14 @@ describe("UndoSheet: the tenant details a first payment takes back", () => {
   const SENTENCE = "This also takes back the tenant details saved with it.";
 
   it("says so only when the card says the undo takes the details back", () => {
-    expect(render({ entry: { tenant: "Farid", count: 1, amount: 6000 }, undoTakesDetails: true })).toContain(SENTENCE);
+    expect(render({ entry: { tenant: "Farid", count: 1, amount: 6000 }, undoWithdraws: ["Farid"] })).toContain(SENTENCE);
     expect(render({ entry: { tenant: "Farid", count: 1, amount: 6000 } })).not.toContain(SENTENCE);
   });
 
-  it("does not for a later payment, whatever the card says", () => {
-    expect(render({ entry: { tenant: "Farid", count: 2, amount: 6000 }, undoTakesDetails: true })).not.toContain(SENTENCE);
+  it("names a replaced tenant whose details go", () => {
+    const text = render({ entry: { tenant: "Farid", count: 1, amount: 6000 }, undoWithdraws: ["Fraid"] });
+    expect(text).toContain("This also takes back the details saved for Fraid, who was replaced.");
+    expect(text).not.toContain(SENTENCE);
   });
 });
 

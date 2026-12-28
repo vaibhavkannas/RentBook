@@ -226,7 +226,7 @@ export default function UndoSheet({ monthKey, monthLabel, card, onClose, writes,
             </Notice>
           ) : (
             <p id="undo-description" className="text-sm">
-              {undoConfirmationText(entry, card.name, monthLabel, card.undoTakesDetails === true)}
+              {undoConfirmationText(entry, card.name, monthLabel, card.undoWithdraws)}
             </p>
           )}
           {error && (

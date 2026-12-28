@@ -1,18 +1,28 @@
+import { sameTenantName } from "@/lib/domain/tenancy";
 import type { PortionEntry } from "@/lib/domain/types";
 import { formatRupees } from "@/lib/format";
 import { logRetryFailureMessage, type LogRetryResponse } from "@/lib/payment-request";
 import type { LogEntryState } from "@/lib/toast-copy";
 
-/** What the undo sheet tells the person before they confirm. `hasDetails`: the tenant has details on file (the card's tenancy). */
+/**
+ * What the undo sheet tells the person before they confirm. `withdraws` are the names of the tenants whose details the undo takes
+ * back (the card's `undoWithdraws`): the tenant's own are one plain sentence, those of a tenant a Replace put aside are named.
+ */
 export function undoConfirmationText(
   entry: PortionEntry,
   portionName: string,
   monthLabel: string,
-  hasDetails = false,
+  withdraws: readonly string[] = [],
 ): string {
-  // Only a first payment can be a New tenant's, and its undo takes back the details saved with it (see takeBackNewTenant).
-  const details = hasDetails && entry.count === 1 ? " This also takes back the tenant details saved with it." : "";
-  return `This clears ${entry.tenant}'s payment ${entry.count} (${formatRupees(entry.amount)}) for ${portionName} in ${monthLabel}. The Payments Log keeps a record.${details}`;
+  const base = `This clears ${entry.tenant}'s payment ${entry.count} (${formatRupees(entry.amount)}) for ${portionName} in ${monthLabel}. The Payments Log keeps a record.`;
+  const own = withdraws.some((name) => sameTenantName(name, entry.tenant));
+  const others = withdraws.filter((name) => !sameTenantName(name, entry.tenant));
+  const parts = [base];
+  if (own) parts.push("This also takes back the tenant details saved with it.");
+  if (others.length > 0) {
+    parts.push(`This also takes back the details saved for ${others.join(" and ")}, who ${others.length === 1 ? "was" : "were"} replaced.`);
+  }
+  return parts.join(" ");
 }
 
 /** Shown instead of the confirmation when the Sheet no longer matches what the person was looking at. */

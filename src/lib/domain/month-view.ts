@@ -1,6 +1,6 @@
 import { nextCount, startsNewCycle, suggestAmount, sumAmounts } from "./rent-rules";
 import { formatMonthTitle } from "@/lib/format";
-import { currentTenancy, sameTenantName, summarize, withoutNewTenant, type Tenancy } from "./tenancy";
+import { currentTenancy, sameTenantName, summarize, withdrawnMoveOut, type Tenancy } from "./tenancy";
 import type {
   CellToFix,
   MonthView,
@@ -11,7 +11,7 @@ import type {
   ScheduleRow,
   YearMonth,
 } from "./types";
-import { namesThatNeverCame, undoTakesDetailsBack } from "./new-tenant-undo";
+import { decideUndo, NO_UNDO_FACTS, requestsSince, type UndoDecision, type UndoFacts } from "./new-tenant-undo";
 import { latestEntryRow, occupancyFor, occupancyWithoutEntry } from "./vacancy";
 import { compareYm } from "./year-month";
 
@@ -65,14 +65,22 @@ export function hasLaterEntry(
 export const LATER_ENTRY_LOG_REASON =
   "Later months have entries for this portion. Undo those first, newest first, then log this month and log them again.";
 
+/** The tenancies as they would be once `decision` is written: what the month screen shows of an undo before the page loads again. */
+export function withoutUndoneTenant(all: Tenancy[], decision: UndoDecision): Tenancy[] {
+  return all.map((t) =>
+    decision.withdraw.includes(t) ? { ...t, moveOut: withdrawnMoveOut(t.moveIn) } : decision.reopen.includes(t) ? { ...t, moveOut: "" } : t,
+  );
+}
+
 /**
  * Why a month that has no row of its own in the Schedule cannot be logged when a later month already has one: months are added in
  * order (see ensureMonthRow). Undefined when the month has a row, or none is below it. The server says the same words.
  */
 export function missingRowReason(rows: readonly ScheduleRow[], month: YearMonth): string | undefined {
   if (rows.some((row) => compareYm(row.month, month) === 0)) return undefined;
-  const last = rows.reduce<ScheduleRow | null>((found, row) => (found === null || compareYm(row.month, found.month) > 0 ? row : found), null);
-  if (last === null || compareYm(month, last.month) > 0) return undefined;
+  // The last row of the tab, as the server goes by (a month is only ever added below it), not the latest month.
+  const last = rows[rows.length - 1];
+  if (last === undefined || compareYm(month, last.month) > 0) return undefined;
   return missingRowMessage(month, last.month);
 }
 
@@ -215,6 +223,7 @@ export function deriveMonthView(
   month: YearMonth,
   tenancies: Tenancy[] = [],
   cellsToFix: readonly CellToFix[] = [],
+  facts: UndoFacts = NO_UNDO_FACTS,
 ): MonthView {
   // A switched-off portion is on the screen in a month it has an entry for (its history) and in any month it is still let in, by
   // the vacancy rule (its tenant has not moved out), so switching it off, or switching it off by hand, can never hide rent that
@@ -230,16 +239,23 @@ export function deriveMonthView(
     // A portion whose last tenant has moved out has nothing due: no rent suggested, nothing to log or undo.
     // On a paid card this is what it would be if its payment were undone; that can be vacant only if a tenant has moved out. The
     // undo of a payment 1 also takes back the tenancy a New tenant added with it.
+    // What undoing this payment would do to the Tenants tab, by the one rule the server writes by (new-tenant-undo.ts).
+    const decision: UndoDecision | null =
+      entry?.count === 1
+        ? decideUndo({
+            rows,
+            month,
+            portionId: portion.id,
+            tenant: entry.tenant,
+            tenancies,
+            requests: requestsSince(facts.payments, portion.name, month),
+            tenancyLog: facts.tenancyLog,
+            cellsToFix,
+          })
+        : null;
     const occupancy =
       !entry || tenancies.some((t) => t.portionId === portion.id && t.moveOut !== "")
-        ? occupancyWithoutEntry(
-            rows,
-            entry?.count === 1
-              ? withoutNewTenant(tenancies, portion.id, entry.tenant, namesThatNeverCame(rows, portion.id, month, [entry.tenant], cellsToFix).length > 0)
-              : tenancies,
-            portion.id,
-            month,
-          )
+        ? occupancyWithoutEntry(rows, decision ? withoutUndoneTenant(tenancies, decision) : tenancies, portion.id, month)
         : null;
     if (!entry && occupancy?.state === "vacant") {
       return {
@@ -283,7 +299,7 @@ export function deriveMonthView(
       tenancy: summary,
       vacancy: null,
       ...(logBlocked !== undefined ? { logBlockedReason: logBlocked } : {}),
-      ...(entry && undoTakesDetailsBack(rows, portion.id, month, entry, summary !== null, cellsToFix) ? { undoTakesDetails: true } : {}),
+      ...(decision && decision.withdraw.length > 0 ? { undoWithdraws: [...new Set(decision.withdraw.map((t) => t.tenant.trim()))] } : {}),
       // Only on the card of a switched-off portion (which is let in this month, so it is never vacant above).
       ...(portion.inactive ? { inactive: true } : {}),
       ...(!entry && later ? { laterEntry: true } : {}),

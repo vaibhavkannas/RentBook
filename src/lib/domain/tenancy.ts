@@ -78,25 +78,6 @@ export function isWithdrawn(t: Pick<Tenancy, "moveIn" | "moveOut">): boolean {
   return isValidIsoDay(t.moveIn) && isValidIsoDay(t.moveOut) && t.moveOut < t.moveIn && t.moveOut === withdrawnMoveOut(t.moveIn);
 }
 
-/**
- * The tenancies as they would be if `tenant`'s first payment on the portion were undone, as far as the Tenants tab alone can tell:
- * the open tenancy of that name was added with the payment, so it goes, and what was closed in the same save is open again. The
- * undo itself (`takeBackNewTenant` in tenancy-writes.ts) also reads the logs, so it can tell details that were added later, or a
- * New tenant with no details; this only says what to show until the page has loaded again, and nothing is written from it.
- */
-export function withoutNewTenant(all: Tenancy[], portionId: string, tenant: string, neverCame: boolean): Tenancy[] {
-  const open = all.filter((t) => t.portionId === portionId && t.moveOut === "" && isValidIsoDay(t.moveIn) && sameTenantName(t.tenant, tenant));
-  const stamped = (t: Tenancy) => t.updatedAt !== "" && all.some((other) => other.portionId === portionId && other.moveOut !== "" && other.updatedAt === t.updatedAt && other.updatedBy === t.updatedBy);
-  // A tenant the Schedule names elsewhere did come: only the row saved in the same save as a closing (details typed with the New
-  // tenant) is the payment's own. One who never came loses every open row of that name, as the server does.
-  const added = neverCame ? open : open.filter(stamped);
-  if (added.length === 0) return all;
-  const sameSave = (t: Tenancy) => added.some((a) => a.updatedAt !== "" && a.updatedAt === t.updatedAt && a.updatedBy === t.updatedBy);
-  return all
-    .filter((t) => !added.includes(t))
-    .map((t) => (t.portionId === portionId && t.moveOut !== "" && sameSave(t) ? { ...t, moveOut: "" } : t));
-}
-
 /** Closed tenancies of the portion, newest move-out first; equal dates put the higher row first. */
 export function pastTenancies(all: Tenancy[], portionId: string): Tenancy[] {
   return all

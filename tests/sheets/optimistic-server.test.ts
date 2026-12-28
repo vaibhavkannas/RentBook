@@ -4,7 +4,7 @@ import type { MonthView, PortionCard } from "@/lib/domain/types";
 import { addMonths, ymKey } from "@/lib/domain/year-month";
 import { AppError } from "@/lib/errors";
 import { applyOverlay, beginWrite, type Change } from "@/lib/optimistic";
-import { loadSnapshot, logPayment, undoPayment, type SheetsContext } from "@/lib/sheets/service";
+import { getMonthView, loadSnapshot, logPayment, undoPayment, type SheetsContext } from "@/lib/sheets/service";
 import { moveOutWithoutDetails, saveTenancy } from "@/lib/sheets/tenancy-service";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, monthCell, PORTIONS, scheduleRow, seededSettingsGrid, TOTAL_HEADER, type Entry } from "../support/fixtures";
@@ -25,10 +25,7 @@ const context = (schedule = baseSchedule(), settings = seededSettingsGrid()): Sh
   scheduleTab: "Schedule",
   totalHeader: TOTAL_HEADER,
 });
-const october = async (ctx: SheetsContext): Promise<MonthView> => {
-  const snapshot = await loadSnapshot(ctx);
-  return deriveMonthView(snapshot.rows, snapshot.portions, OCT, snapshot.tenancies);
-};
+const october = (ctx: SheetsContext): Promise<MonthView> => getMonthView(ctx, OCT);
 const stamp = (day: string) => ({ now: new Date(`${day}T10:00:00Z`), loggedBy: "owner@example.com", retryDelayMs: 0 });
 const cardOf = (view: MonthView, id: string) => view.cards.find((card) => card.portionId === id);
 

@@ -13,6 +13,7 @@ import type { AttentionItem } from "@/lib/report-copy";
 import { getViewer } from "@/lib/server/auth-guard";
 import { getSheetsContext } from "@/lib/server/context";
 import { loadMonthView, loadPageSnapshot } from "@/lib/server/freshness";
+import { getUndoFacts, viewsNeedUndoFacts } from "@/lib/sheets/service";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { problemMessage, setupHrefFor } from "@/lib/server/problem";
 
@@ -53,7 +54,12 @@ export default async function Home({
     views = { [ymKey(month)]: view };
     try {
       const snapshot = await loadPageSnapshot(getSheetsContext(), viewer.email);
-      views = windowViews(snapshot, monthWindow(current, month), view);
+      const keys = monthWindow(current, month);
+      views = windowViews(snapshot, keys, view);
+      // The cards of first payments say what undoing them would do, which the two logs tell (read only then).
+      if (viewsNeedUndoFacts(Object.values(views), snapshot.tenancies)) {
+        views = windowViews({ ...snapshot, undoFacts: await getUndoFacts(getSheetsContext()) }, keys, view);
+      }
       attention = attentionFor(snapshot, todayIso(now), ymKey(current));
     } catch (error) {
       logEvent("warn", "attention-card-failed", errorLogFields(error, "The Needs attention card could not be built"));

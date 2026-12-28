@@ -18,7 +18,7 @@ function random(seed: number) {
   return () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296;
 }
 
-type Plan = { rows: boolean[]; entries: Array<Entry> };
+type Plan = { rows: boolean[]; entries: Array<Entry>; shuffle: number[] };
 
 function plan(next: () => number): Plan {
   const rows = MONTHS.map(() => next() < 0.7);
@@ -31,14 +31,17 @@ function plan(next: () => number): Plan {
     count += Math.floor(next() * 2);
     return ["Asha", count, 12700];
   });
-  return { rows, entries };
+  // Half the Schedules have their month rows out of date order, which the Sheet allows: the server goes by the last row.
+  const shuffle = MONTHS.map((_, i) => i);
+  if (next() < 0.5) for (let i = shuffle.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [shuffle[i], shuffle[j]] = [shuffle[j], shuffle[i]]; }
+  return { rows, entries, shuffle };
 }
 
-function world({ rows, entries }: Plan) {
+function world({ rows, entries, shuffle }: Plan) {
   const settings = settingsGridWithActive({});
   settings[1][5] = 7;
   settings[1][6] = 5;
-  const present = MONTHS.flatMap((month, i) => (rows[i] ? [{ month, entry: entries[i], at: i }] : []));
+  const present = shuffle.flatMap((i) => (rows[i] ? [{ month: MONTHS[i], entry: entries[i], at: i }] : []));
   const lines = present.map(({ month, entry, at }, i) => scheduleRow(month, [entry, ["Dev", at + 1, 9000], null, null, null], i + 2));
   const gateway = new FakeGateway({ Schedule: [SCHEDULE_HEADERS, ...lines], Settings: settings });
   return { gateway, scheduleTab: "Schedule", totalHeader: TOTAL_HEADER as string | null } satisfies SheetsContext;

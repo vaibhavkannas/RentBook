@@ -9,11 +9,11 @@ import {
   type Tenancy,
   type TenancyFields,
 } from "@/lib/domain/tenancy";
+import { closingDay, type UndoDecision } from "@/lib/domain/new-tenant-undo";
 import { isValidIsoDay } from "@/lib/domain/year-month";
 import { conflict } from "@/lib/errors";
 import { RELOAD_HINT, reloadThen } from "@/lib/recovery-hint";
 import type { SheetsGateway } from "./gateway";
-import type { TenancyLogItem } from "./tenancy-log-store";
 import { appendTenancy, closeTenancyRow, readTenancies, writeMoveOutDates } from "./tenants-store";
 
 /**
@@ -40,14 +40,6 @@ export function checkNewTenancy(portionId: string, tenant: string, fields: Tenan
     tenant: validateTenantName(tenant),
     fields: validateTenancyFields(fields),
   };
-}
-
-/**
- * The day a tenancy ends when a new tenant starts on `newMoveIn`: that day, but never before
- * the old tenancy's own move-in date. An old move-in that is not a real day (typed by hand) is ignored.
- */
-export function closingDay(previousMoveIn: string, newMoveIn: string): string {
-  return isValidIsoDay(previousMoveIn) && previousMoveIn > newMoveIn ? previousMoveIn : newMoveIn;
 }
 
 /**
@@ -158,126 +150,8 @@ export async function recordNewTenant(
   return { created: created ?? null, closed };
 }
 
-/**
- * The Payments Log row of a payment that may have been a New tenant: the moment and person of the request that wrote it
- * (`savedAt`, `loggedBy`) and the date the rent was received, which a New tenant with no details closes the old tenancy on.
- */
-export type ClosingRequest = { savedAt: string; loggedBy: string; dateReceived: string };
-
-/** The same row, with the tenant it was for: the name of the tenancy a New tenant with details added. */
-export type NewTenantRequest = ClosingRequest & { tenant: string };
-
-/**
- * The portion's closed tenancies that a New tenant request closed: the ones stamped with the moment and person of that
- * request's Payments Log row (`closeTenancyRow` writes the request's own time and person in Updated at and Updated by,
- * and so does the log row) AND closed on the day that request closes on (`closingDay`: `closesOn`, or the tenancy's own later
- * move-in day). `closesOn` is the date received, or the new tenancy's move-in date when the request added one. A move-out the
- * owner recorded, an edit, or a row typed by hand never carries all three, so those are never taken for one, even when a Move
- * out and a New tenant share a stamp.
- */
-export function closedByRequest(
-  tenancies: Tenancy[],
-  portionId: string,
-  request: ClosingRequest,
-  closesOn: string = request.dateReceived,
-): Tenancy[] {
-  if (closesOn === "") return [];
-  return stampedClosings(tenancies, portionId, request).filter((t) => t.moveOut === closingDay(t.moveIn, closesOn));
-}
-
-/** The portion's closed tenancies last written at the moment and by the person of the request, whatever closed them. */
-function stampedClosings(tenancies: Tenancy[], portionId: string, request: ClosingRequest): Tenancy[] {
-  return tenancies.filter(
-    (t) =>
-      t.portionId === portionId &&
-      t.moveOut !== "" &&
-      request.savedAt !== "" &&
-      t.updatedAt === request.savedAt &&
-      t.updatedBy === request.loggedBy,
-  );
-}
-
 /** One row of the Tenants tab an undo changes: the tenancy as it was, and the Move-out date it gets ("" opens it again). */
 export type TenancyTakenBack = { tenancy: Tenancy; moveOut: string };
-
-/**
- * What undoing a New tenant changes in the Tenants tab, from the requests that made the entry. `withdraw`: the tenancies those
- * requests added, that no longer stand for anybody. `reopen`: the tenancies they closed that were there before. A request that
- * replaced an earlier New tenant of the same month closed that one's tenancy; it is withdrawn too, not opened, as the undo
- * clears the whole entry.
- *
- * What a request added is known by the tenant's name and the request's stamp in the row, or, when the row was saved again since,
- * in its Added row of the Tenancy Log (`log`). What it closed is known by `closedByRequest`, or by its Closed row of the log.
- * `needsLog` says that a row could be told only by the log, and none was given.
- *
- * `gone` are the names of the requests that the Schedule holds no other payment of in the portion (see namesThatNeverCame): such a
- * tenant never came, so the rows of their name that this undo can tell are theirs are withdrawn as well (see the loop below).
- */
-function takeBack(
-  tenancies: Tenancy[],
-  portionId: string,
-  requests: NewTenantRequest[],
-  log: TenancyLogItem[] | null,
-  gone: readonly string[],
-): { withdraw: Tenancy[]; reopen: Tenancy[]; needsLog: boolean } {
-  let needsLog = false;
-  const logged = (action: "Added" | "Closed", t: Tenancy, request: NewTenantRequest) => {
-    if (log === null) needsLog = true;
-    return (log ?? []).some(
-      (item) =>
-        item.action === action &&
-        t.id !== "" &&
-        item.tenancyId === t.id &&
-        item.savedAt === request.savedAt &&
-        item.changedBy === request.loggedBy &&
-        (action === "Added" || item.newValue === t.moveOut),
-    );
-  };
-
-  /** An open row that still carries the request's own stamp: nobody has saved it since. */
-  const stamped = (t: Tenancy, request: NewTenantRequest) =>
-    t.moveOut === "" && sameTenantName(t.tenant, request.tenant) && t.updatedAt === request.savedAt && t.updatedBy === request.loggedBy;
-
-  const added = new Set<Tenancy>();
-  const closed = new Set<Tenancy>();
-  for (const request of requests) {
-    if (request.savedAt === "") continue;
-    const own = tenancies.filter(
-      (t) =>
-        t.portionId === portionId &&
-        sameTenantName(t.tenant, request.tenant) &&
-        isValidIsoDay(t.moveIn) &&
-        !isWithdrawn(t) &&
-        (stamped(t, request) || (!requests.some((other) => stamped(t, other)) && logged("Added", t, request))),
-    );
-    for (const t of own) added.add(t);
-    const days = [request.dateReceived, ...own.map((t) => t.moveIn)];
-    const byDay = new Set(days.flatMap((day) => closedByRequest(tenancies, portionId, request, day)));
-    for (const t of stampedClosings(tenancies, portionId, request)) {
-      if (byDay.has(t) || logged("Closed", t, request)) closed.add(t);
-    }
-  }
-  // `gone` are the names the Schedule holds no other payment of: they never came, so every row of such a name is withdrawn too,
-  // whoever added it and whenever, when it is open or was closed by one of these requests (a typo a Replace closed). A row
-  // is left alone when it was on file before the payment (its stamp is older than the first request, or it has none: typed by
-  // hand), or has no real move-in day.
-  const firstRequest = Math.min(...requests.filter((r) => r.savedAt !== "").map((r) => Date.parse(r.savedAt)));
-  const afterPayment = (t: Tenancy) => {
-    const saved = Date.parse(t.updatedAt);
-    return !Number.isNaN(saved) && !Number.isNaN(firstRequest) && saved >= firstRequest;
-  };
-  for (const name of gone) {
-    for (const t of tenancies) {
-      if (t.portionId !== portionId || !sameTenantName(t.tenant, name) || !isValidIsoDay(t.moveIn) || isWithdrawn(t)) continue;
-      if (closed.has(t) || (t.moveOut === "" && (added.has(t) || afterPayment(t)))) added.add(t);
-    }
-  }
-  // A tenancy the owner has moved out since is not a New tenant's any more: its move-out is a fact.
-  const withdraw = [...added].filter((t) => t.moveOut === "" || closed.has(t));
-  // Beside another open tenancy (details added later, a row typed by hand) nothing is opened.
-  const stillOpen = tenancies.some((t) => t.portionId === portionId && t.moveOut === "" && !added.has(t));
-  return { withdraw, reopen: stillOpen ? [] : [...closed].filter((t) => !added.has(t)), needsLog };
-}
 
 /**
  * Undoing a New tenant's first payment takes back what it did to the Tenants tab. The tenancy it added (when details were given)
@@ -285,24 +159,19 @@ function takeBack(
  * lives there, and the months nobody lived there would be due. The tenancies it closed are opened again: left closed, they
  * would read as a move-out, and the tenant still named in the Schedule would show as vacant.
  *
- * `requests` are the Payments Log rows that may have made the entry (a New tenant, a Replace of an entry, an edit of the amount
- * since). Nothing a Move out closed is touched, and no other open tenancy. `tenancies` is a fresh read. `readLog` reads the
- * Tenancy Log and is called only when a row cannot be told without it; it answers an empty list when it cannot. All the rows are
+ * What to change is decided by `decideUndo` (domain/new-tenant-undo.ts), which the month card and the optimistic screen use too. Nothing
+ * a Move out closed is touched. `decision` was made from a fresh read of the Tenants tab. All the rows are
  * written with one call and read back. The answer has the rows whose read back showed the change (`done`, withdrawn ones first,
  * for the caller to record) and how many did not.
  */
 export async function takeBackNewTenant(
   gateway: SheetsGateway,
-  tenancies: Tenancy[],
-  input: { portionId: string; requests: NewTenantRequest[]; readLog: () => Promise<TenancyLogItem[]>; gone?: readonly string[] },
+  decision: UndoDecision,
   stamp: WriteStamp,
 ): Promise<{ done: TenancyTakenBack[]; notConfirmed: number }> {
-  const gone = input.gone ?? [];
-  let plan = takeBack(tenancies, input.portionId, input.requests, null, gone);
-  if (plan.needsLog) plan = takeBack(tenancies, input.portionId, input.requests, await input.readLog(), gone);
   const changes: TenancyTakenBack[] = [
-    ...plan.withdraw.map((tenancy) => ({ tenancy, moveOut: withdrawnMoveOut(tenancy.moveIn) })),
-    ...plan.reopen.map((tenancy) => ({ tenancy, moveOut: "" })),
+    ...decision.withdraw.map((tenancy) => ({ tenancy, moveOut: withdrawnMoveOut(tenancy.moveIn) })),
+    ...decision.reopen.map((tenancy) => ({ tenancy, moveOut: "" })),
   ];
   if (changes.length === 0) return { done: [], notConfirmed: 0 };
   await writeMoveOutDates(
@@ -317,3 +186,5 @@ export async function takeBackNewTenant(
   });
   return { done, notConfirmed: changes.length - done.length };
 }
+
+export { closedByRequest, closingDay, type ClosingRequest, type NewTenantRequest } from "@/lib/domain/new-tenant-undo";

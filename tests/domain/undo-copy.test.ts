@@ -23,15 +23,22 @@ describe("undoConfirmationText", () => {
     );
   });
 
-  it("adds that the tenant details saved with it are taken back, only for a first payment of a tenant with details", () => {
+  it("adds that the tenant's details are taken back when the card says so", () => {
     const first = { tenant: "Farid", count: 1, amount: 6000 };
-    expect(undoConfirmationText(first, "Rear room", "May 2027", true)).toMatch(
+    expect(undoConfirmationText(first, "Rear room", "May 2027", ["farid "])).toMatch(
       /^This clears Farid's payment 1 \(.+\) for Rear room in May 2027\. The Payments Log keeps a record\. This also takes back the tenant details saved with it\.$/,
     );
-    expect(undoConfirmationText(first, "Rear room", "May 2027", false)).not.toContain("tenant details");
-    expect(undoConfirmationText(first, "Rear room", "May 2027")).not.toContain("tenant details");
-    // a later payment never takes details back, whatever the card knows
-    expect(undoConfirmationText({ ...first, count: 2 }, "Rear room", "May 2027", true)).not.toContain("tenant details");
+    expect(undoConfirmationText(first, "Rear room", "May 2027", [])).not.toContain("takes back");
+    expect(undoConfirmationText(first, "Rear room", "May 2027")).not.toContain("takes back");
+  });
+
+  it("names the tenant a Replace put aside, whose details the undo takes back", () => {
+    const first = { tenant: "Farid", count: 1, amount: 6000 };
+    expect(undoConfirmationText(first, "Rear room", "May 2027", ["Fraid"])).toMatch(
+      /keeps a record\. This also takes back the details saved for Fraid, who was replaced\.$/,
+    );
+    const both = undoConfirmationText(first, "Rear room", "May 2027", ["Farid", "Fraid", "Frid"]);
+    expect(both).toContain("This also takes back the tenant details saved with it. This also takes back the details saved for Fraid and Frid, who were replaced.");
   });
 
   it("never reads as a count out of a total", () => {
