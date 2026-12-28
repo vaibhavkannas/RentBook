@@ -130,6 +130,29 @@ describe("the words of an entry", () => {
     expect(changed.title).toBe(set.title);
   });
 
+  it("Edited with a Move-out date still to come taken away (Cancel move-out): says the move-out was cancelled and the tenant stays", () => {
+    const [entry] = one([item({ field: "Move-out date", oldValue: "2027-03-15", newValue: "" })]);
+    expect(entry.title).toBe("Move-out cancelled: Asha stays.");
+    expect(entry.lines).toEqual(["Move-out date removed (was 15 Mar 2027)."]);
+    expect(entry.kind).toBe("edited");
+  });
+
+  it("does not take the undo of a New tenant that had closed the tenancy for a future day for a cancelled move-out", () => {
+    const closed = item({ savedAt: "2026-11-01T09:30:00.000Z", action: "Closed", field: "Move-out date", oldValue: "", newValue: "2026-12-30" });
+    const undone = item({ savedAt: "2026-11-02T09:30:00.000Z", field: "Move-out date", oldValue: "2026-12-30", newValue: "" });
+    const entries = historyEntries(newestFirst(closed, undone), NAMES, null, NOW).entries;
+    expect(entries[0].title).toBe("Asha's tenancy was opened again.");
+    // but a cancel of a date the owner set (a Moved out row) after it is one
+    const set = item({ savedAt: "2026-11-03T09:00:00.000Z", action: "Moved out", field: "Move-out date", oldValue: "", newValue: "2026-12-30" });
+    const cancelled = item({ savedAt: "2026-11-04T09:00:00.000Z", field: "Move-out date", oldValue: "2026-12-30", newValue: "" });
+    expect(historyEntries(newestFirst(closed, undone, set, cancelled), NAMES, null, NOW).entries[0].title).toBe("Move-out cancelled: Asha stays.");
+  });
+
+  it("never says a cancelled future move-out was a withdrawn New tenant", () => {
+    const [entry] = one([item({ field: "Move-out date", oldValue: "2027-03-15", newValue: "" })]);
+    expect(entry.title).not.toContain("did not move in");
+  });
+
   it("calls a tenancy it has no name for a past tenant, with a capital, when it was opened again", () => {
     const entries = historyEntries([item({ tenancyId: "t-gone", field: "Move-out date", oldValue: "2026-10-05", newValue: "" })], NAMES, null, NOW).entries;
     expect(entries[0].title).toBe("A past tenant's tenancy was opened again.");

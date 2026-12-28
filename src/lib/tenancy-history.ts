@@ -110,6 +110,28 @@ function moveOutDay(rows: readonly TenancyLogItem[]): { row: TenancyLogItem; day
 const openedAgain = (row: TenancyLogItem) =>
   row.field === "Move-out date" && row.oldValue !== "" && row.newValue === "";
 
+/**
+ * Whether the save is a cancelled move-out (the Cancel move-out button): its Move-out date taken away was still to come on the day it
+ * was saved, and the row that gave that date was not a Closed one (the next tenant's start). The undo of a New tenant that had closed the tenancy for
+ * a future day (its move-in) takes the date away in just the same way, but the Closed row it undoes is in the log: that is
+ * "opened again", never "cancelled". A cancel never writes a date, so a withdrawn tenancy (see `takenBack`) cannot be mistaken for it.
+ */
+function isCancelledMoveOut(rows: readonly TenancyLogItem[], all: readonly TenancyLogItem[]): boolean {
+  const [first] = rows;
+  if (first.action !== "Edited") return false;
+  const row = rows.find(openedAgain);
+  if (row === undefined || typeof row.oldValue !== "string" || !isValidIsoDay(row.oldValue)) return false;
+  const savedDay = indiaDayKey(first.savedAt);
+  if (savedDay === null || row.oldValue <= savedDay) return false;
+  // The row that gave the date it takes away: the latest earlier one of the tenancy that set a Move-out date.
+  let setter: TenancyLogItem | null = null;
+  for (const other of all) {
+    if (other.tenancyId !== first.tenancyId || other.field !== "Move-out date" || other.newValue === "" || other.savedAt >= first.savedAt) continue;
+    if (setter === null || other.savedAt > setter.savedAt) setter = other;
+  }
+  return !(setter !== null && setter.action === "Closed" && setter.newValue === row.oldValue);
+}
+
 /** A row that gives a Move-out date with no Move out or New tenant behind it: the undo of the New tenant that added the tenancy. */
 const takenBack = (row: TenancyLogItem) => row.action === "Edited" && row.field === "Move-out date" && row.newValue !== "";
 
@@ -118,6 +140,7 @@ function toEntry(
   names: ReadonlyMap<string, string>,
   viewerEmail: string | null | undefined,
   now: Date,
+  cancelled = false,
 ): HistoryEntry {
   const [first] = rows;
   const when = indiaDayKey(first.savedAt) === null ? "Time not recorded" : formatSavedAt(first.savedAt, now);
@@ -136,7 +159,9 @@ function toEntry(
     case "Edited":
       // The Move-out date taken away is what an undo of a New tenant's first payment does to the tenancy it had closed. The line
       // under the title says which day it was.
-      title = rows.some(openedAgain)
+      title = cancelled
+        ? `Move-out cancelled: ${tenant} stays.`
+        : rows.some(openedAgain)
         ? sentence(`${tenant}'s tenancy was opened again.`)
         : rows.some(takenBack)
           ? sentence(`${tenant} did not move in: the New tenant was undone.`)
@@ -179,7 +204,7 @@ export function historyEntries(
 ): HistoryList {
   const groups = groupRows(inWrittenOrder(items));
   return {
-    entries: groups.slice(0, HISTORY_SHOWN_LIMIT).map((rows) => toEntry(rows, names, viewerEmail, now)),
+    entries: groups.slice(0, HISTORY_SHOWN_LIMIT).map((rows) => toEntry(rows, names, viewerEmail, now, isCancelledMoveOut(rows, items))),
     older: Math.max(0, groups.length - HISTORY_SHOWN_LIMIT),
   };
 }

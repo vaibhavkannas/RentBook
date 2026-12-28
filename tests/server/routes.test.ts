@@ -14,6 +14,7 @@ const retryLogRow = vi.hoisted(() =>
 const markWritten = vi.hoisted(() => vi.fn(async () => undefined));
 const saveTenancy = vi.hoisted(() => vi.fn());
 const moveOutTenancy = vi.hoisted(() => vi.fn());
+const cancelMoveOut = vi.hoisted(() => vi.fn());
 const moveOutWithoutDetails = vi.hoisted(() => vi.fn());
 const retryTenancyHistory = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true));
 const addPortion = vi.hoisted(() => vi.fn());
@@ -39,6 +40,7 @@ vi.mock("@/lib/sheets/tenancy-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sheets/tenancy-service")>()),
   saveTenancy,
   moveOutTenancy,
+  cancelMoveOut,
   moveOutWithoutDetails,
   retryTenancyHistory,
 }));
@@ -57,6 +59,7 @@ import { POST as postRetry } from "@/app/api/payments/log-retry/route";
 import { POST as postPayment } from "@/app/api/payments/route";
 import { POST as postUndo } from "@/app/api/payments/undo/route";
 import { POST as postMoveOut } from "@/app/api/tenancies/move-out/route";
+import { POST as postCancelMoveOut } from "@/app/api/tenancies/cancel-move-out/route";
 import { POST as postTenancy } from "@/app/api/tenancies/route";
 import { POST as postPortion } from "@/app/api/portions/route";
 import { PUT as putPortionActive } from "@/app/api/portions/active/route";
@@ -1057,6 +1060,61 @@ describe("POST /api/tenancies", () => {
       saveTenancy.mockResolvedValue({ ...saved, historyWritten: false, historyRows: [] });
       expect(await (await postTenancy(request(update))).json()).toEqual({ ok: true, ...saved, historyWritten: false });
     });
+  });
+});
+
+describe("POST /api/tenancies/cancel-move-out", () => {
+  const request = (body: unknown) =>
+    new Request("http://localhost/api/tenancies/cancel-move-out", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const good = { id: "t-abc", expectedUpdatedAt: "2026-10-06T04:30:00.000Z" };
+  const stayed = { tenancy: { id: "t-abc", moveOut: "" } };
+
+  it("rejects a visitor who is not signed in, an address that is not on the list, and a listed member, and does not touch the Sheet", async () => {
+    await refusesEveryoneButTheOwner(() => postCancelMoveOut(request(good)));
+    expect(cancelMoveOut).not.toHaveBeenCalled();
+  });
+
+  it("checks the request before it asks who is signed in: a body that is not JSON is refused first", async () => {
+    signedInAs(null);
+    const res = await postCancelMoveOut(new Request("http://localhost/api/tenancies/cancel-move-out", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "x" }));
+    expect(res.status).not.toBe(401);
+    expect(cancelMoveOut).not.toHaveBeenCalled();
+  });
+
+  it("lets the owner cancel, with the lower-cased email, and marks the write time", async () => {
+    signedInAs("Owner@Example.com");
+    cancelMoveOut.mockResolvedValue(stayed);
+    const res = await postCancelMoveOut(request(good));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, ...stayed });
+    expect(cancelMoveOut.mock.calls[0][1]).toEqual(good);
+    expect((cancelMoveOut.mock.calls[0][2] as { updatedBy: string }).updatedBy).toBe("owner@example.com");
+    expect(markWritten.mock.calls).toEqual([["owner@example.com"]]);
+  });
+
+  it.each([
+    ["a missing id", { expectedUpdatedAt: "x" }],
+    ["an empty id", { id: "", expectedUpdatedAt: "x" }],
+    ["a missing expectedUpdatedAt", { id: "t-abc" }],
+    ["a body that is not an object", 5],
+  ])("answers 400 for %s, and does not call the service", async (_name, body) => {
+    signedInAs("owner@example.com");
+    const res = await postCancelMoveOut(request(body));
+    expect(res.status).toBe(400);
+    expect(cancelMoveOut).not.toHaveBeenCalled();
+    expect(markWritten).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 when the day has come or the page is out of date", async () => {
+    signedInAs("owner@example.com");
+    cancelMoveOut.mockRejectedValue(conflict("Asha has already moved out. Refresh the page."));
+    const res = await postCancelMoveOut(request(good));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatchObject({ code: "conflict" });
   });
 });
 

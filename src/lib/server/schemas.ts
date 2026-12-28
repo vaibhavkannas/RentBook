@@ -179,6 +179,19 @@ export const tenancyBody = z
   })
   .transform((body) => (body.id === undefined ? { ...body, tenant: body.tenant.trim() } : body));
 
+/** The body of "Cancel move-out": the tenancy and the `updatedAt` the person saw, so a page that is out of date changes nothing. */
+export const cancelMoveOutBody = z
+  .object({
+    id: z.string().min(1).max(MAX_TEXT),
+    expectedUpdatedAt: z.string().max(MAX_TEXT).optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.expectedUpdatedAt === undefined) {
+      ctx.addIssue({ code: "custom", message: PAGE_OUT_OF_DATE_MESSAGE, path: ["expectedUpdatedAt"] });
+    }
+  })
+  .transform((body) => ({ id: body.id, expectedUpdatedAt: body.expectedUpdatedAt! }));
+
 /** The body of a move-out of details on file: the tenancy, as the person saw it, and what happened to the advance. */
 type CloseTenancyBody = {
   id: string;

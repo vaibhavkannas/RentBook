@@ -29,7 +29,7 @@ import { ensureTabs } from "./settings-store";
 import { withWriteLock } from "./write-lock";
 import { appendTenancyHistory, recordTenancyHistory, TENANCY_LOG_RANGE, TENANCY_LOG_TAB, type HistoryOutcome } from "./tenancy-log-store";
 import { checkNewTenancy, recordNewTenant, type WriteStamp } from "./tenancy-writes";
-import { appendTenancy, readTenancies, writeTenancyEdit, writeTenancyMoveOut } from "./tenants-store";
+import { appendTenancy, readTenancies, writeTenancyEdit, writeMoveOutDates, writeTenancyMoveOut } from "./tenants-store";
 
 /** Who changed the tenancy and when (see WriteStamp), and how long to wait between tries of the history (tests pass 0). */
 export type TenancyWriteOptions = WriteStamp & { retryDelayMs?: number };
@@ -372,6 +372,53 @@ async function moveOutUnchecked(
     stamp.retryDelayMs,
   );
   return { tenancy: closed, ...history };
+}
+
+export type CancelMoveOutInput = { id: string; expectedUpdatedAt: string };
+
+/**
+ * Takes back a Move-out date that has not come yet: the tenant stays. Only the tenancy the page shows as the current tenant of a
+ * portion (`requireOpenTenancy`, the same rule as every other change of a leaving tenant), on the page the person saw
+ * (`expectedUpdatedAt`), and only while the day is still to come: from the day itself the tenant has moved out. The Move-out
+ * cell is written blank (RAW) with Updated by and Updated at, and the Tenancy Log gets one Edited row for the Move-out date, the
+ * date then blank. The Schedule is not touched.
+ */
+export async function cancelMoveOut(
+  ctx: SheetsContext,
+  input: CancelMoveOutInput,
+  stamp: TenancyWriteOptions,
+): Promise<TenancyWriteResult> {
+  return withWriteLock(async () => {
+    try {
+      return await cancelMoveOutUnchecked(ctx, input, stamp);
+    } finally {
+      invalidateCaches(ctx);
+    }
+  });
+}
+
+async function cancelMoveOutUnchecked(
+  ctx: SheetsContext,
+  input: CancelMoveOutInput,
+  stamp: TenancyWriteOptions,
+): Promise<TenancyWriteResult> {
+  const snapshot = await loadSnapshot(ctx);
+  requireUsableTenants(snapshot);
+  const found = snapshot.tenancies.findLast((t) => t.id === input.id);
+  if (found !== undefined && found.moveOut === "") {
+    throw conflict(`${found.tenant} has no move-out date to cancel. ${reloadThen("check the details")}`);
+  }
+  const stored = requireOpenTenancy(snapshot, input.id, todayIso(stamp.now));
+  requireSeen(stored, input.expectedUpdatedAt);
+
+  const stayed: Tenancy = { ...stored, moveOut: "", updatedBy: stamp.updatedBy, updatedAt: stamp.now.toISOString() };
+  await writeMoveOutDates(ctx.gateway, [{ rowNumber: stored.rowNumber, moveOut: "" }], { updatedBy: stayed.updatedBy, updatedAt: stayed.updatedAt });
+  const history = await recordTenancyHistory(
+    ctx.gateway,
+    () => tenancyLogRows({ kind: "edited", before: stored, after: stayed }, { now: stamp.now, changedBy: stamp.updatedBy }),
+    stamp.retryDelayMs,
+  );
+  return { tenancy: stayed, ...history };
 }
 
 /**

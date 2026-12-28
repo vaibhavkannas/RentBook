@@ -162,6 +162,7 @@ describe("the pages and routes under src/app", () => {
         "api/setup/prepare/route.ts",
         "api/tenancies/route.ts",
         "api/tenancies/move-out/route.ts",
+        "api/tenancies/cancel-move-out/route.ts",
         "api/tenancies/history-retry/route.ts",
         "robots.ts",
         "manifest.ts",
@@ -187,6 +188,7 @@ describe("the pages and routes under src/app", () => {
       "api/portions/route.ts",
       "api/portions/active/route.ts",
       "api/portions/order/route.ts",
+      "api/tenancies/cancel-move-out/route.ts",
     ];
     for (const file of OWNER_ONLY) {
       const source = readFileSync(path.join(APP_DIR, file), "utf8");

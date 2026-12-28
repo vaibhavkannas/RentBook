@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { requestsSince, stampTime, type PaymentLogLine } from "@/lib/domain/new-tenant-undo";
+import { decideUndo, requestsSince, stampTime, type PaymentLogLine } from "@/lib/domain/new-tenant-undo";
+import { isWithdrawn } from "@/lib/domain/tenancy";
+import { parsedRows, tenancyRow } from "../support/fixtures";
 
 describe("stampTime: only a time this app wrote counts", () => {
   it.each([
@@ -36,5 +38,24 @@ describe("requestsSince", () => {
       line("Logged", "t4", "D"),
     ];
     expect(requestsSince(lines, "Ground floor", { year: 2026, month: 11 }).map((r) => r.tenant)).toEqual(["D"]);
+  });
+});
+
+describe("decideUndo and a tenant whose move-out is still to come, or was cancelled", () => {
+  const month = { year: 2026, month: 10 };
+  const request = { savedAt: "2026-10-05T05:00:00.000Z", loggedBy: "owner@example.com", dateReceived: "2026-10-05", tenant: "Farid" };
+  const rows = parsedRows([2026, 9, [["Asha", 3, 5450]]], [2026, 10, [["Farid", 1, 5000]]]);
+  const decide = (tenancies: ReturnType<typeof tenancyRow>[]) =>
+    decideUndo({ rows, month, portionId: "p1", tenant: "Farid", tenancies, requests: [request], tenancyLog: [] });
+
+  it("leaves a leaving tenancy alone: a future Move-out date is never a withdrawn row, and not a closing of the request", () => {
+    const leaving = tenancyRow({ moveOut: "2027-03-15", updatedAt: "2026-10-06T05:00:00.000Z" });
+    expect(isWithdrawn(leaving)).toBe(false);
+    expect(decide([leaving])).toEqual({ withdraw: [], reopen: [] });
+  });
+
+  it("leaves a tenancy whose future move-out was cancelled alone, even when it was saved at the request's moment", () => {
+    const cancelled = tenancyRow({ moveOut: "", updatedAt: "2026-10-07T05:00:00.000Z" });
+    expect(decide([cancelled])).toEqual({ withdraw: [], reopen: [] });
   });
 });
