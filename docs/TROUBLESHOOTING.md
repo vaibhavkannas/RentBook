@@ -227,7 +227,7 @@ A payment can be undone only while no later month has one. Undo the later ones f
 
 > "Later months have entries for this portion. Undo those first, newest first, then log this month and log them again."
 
-A payment's number is one more than the payment before it, so a skipped month cannot be logged once the same tenant has a payment in a later month that has the same number or a lower one: two payments would have the same number and the hike would come late. When the later payment's number is higher (you typed it in the Sheet to fit the gap), the skipped month can be logged. Note the later amounts and dates, undo those payments, log the skipped month, then log them again.
+A payment's number is one more than the payment before it, so a skipped month cannot be logged once the same tenant has a payment in a later month that has the same number or a lower one: two payments would have the same number and the hike would come late. In that case, note the later amounts and dates, undo those payments, log the skipped month, then log them again. If the later payment's number is higher than the one the skipped month would get (you typed it in the Sheet to fit the gap), none of this is needed: the skipped month can simply be logged. A month that has no row of its own in the Schedule, with a later month's row already below, is refused too: add its row in your Sheet, in date order.
 
 This is not asked for a month before the tenant's first entry when their numbers in your Schedule start past 1. Do not undo those: RentBook could not give the numbers back. Log the month with **Add tenant** or **New tenant** and it is saved as payment 1, with the later numbers left as they are. If it should have another number, type it in the Schedule.
 
