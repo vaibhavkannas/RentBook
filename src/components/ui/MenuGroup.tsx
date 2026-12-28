@@ -21,3 +21,17 @@ export function MenuRow({ href, icon, title, hint }: { href: string; icon: IconN
     </Link>
   );
 }
+
+/** A row that opens another site in a new tab (the owner's Google Sheet): like MenuRow, with an arrow that leaves the app. */
+export function ExternalMenuRow({ href, icon, title, hint }: { href: string; icon: IconName; title: string; hint: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="press flex min-h-12 items-center gap-3 px-3 py-2">
+      <IconTile name={icon} />
+      <span className="min-w-0 flex-1">
+        <span className="block break-words font-medium">{title}</span>
+        <span className="block break-words text-sm text-muted">{hint}</span>
+      </span>
+      <Icon name="external" className="size-5 shrink-0 text-muted" />
+    </a>
+  );
+}

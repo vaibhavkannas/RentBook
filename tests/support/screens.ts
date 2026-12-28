@@ -7,6 +7,7 @@ import { readEnv } from "@/lib/server/env";
 import type { SheetsContext } from "@/lib/sheets/service";
 import { FakeGateway } from "./fake-gateway";
 import { landmarkProblems } from "./landmarks";
+import { withoutSheetLink } from "./sheet-link";
 import { smallTargets } from "./tap-targets";
 import { faults as noFaults, MEMBER_EMAIL, OWNER_EMAIL, withFaults, world, type Faults, type Tabs, type WorldName } from "./worlds";
 
@@ -132,6 +133,8 @@ export function renderScreen(page: ReactNode): string {
 export function expectSound(html: string, options: { main?: boolean } = {}): string {
   expect(landmarkProblems(html, options)).toEqual([]);
   expect(smallTargets(html)).toEqual([]);
-  for (const canary of CANARIES) expect(html).not.toContain(canary);
+  // The owner's "Open Google Sheet" link is the one place the Sheet's id is meant to be, and only inside its address.
+  const bare = withoutSheetLink(html, SHEET_ID);
+  for (const canary of CANARIES) expect(bare).not.toContain(canary);
   return html;
 }

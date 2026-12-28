@@ -41,6 +41,15 @@ describe("buildCsp", () => {
     );
   });
 
+  it("has no frame-src or child-src: the app never shows another site inside a page (the Sheet is a plain link)", () => {
+    for (const dev of [false, true]) {
+      const policy = directives(buildCsp({ nonce: NONCE, dev }));
+      expect(policy.has("frame-src")).toBe(false);
+      expect(policy.has("child-src")).toBe(false);
+      expect(policy.get("frame-ancestors")).toEqual(["'none'"]);
+    }
+  });
+
   it("is one line, with no trailing separator", () => {
     const policy = buildCsp({ nonce: NONCE, dev: false });
     expect(policy).not.toMatch(/[\r\n]/);

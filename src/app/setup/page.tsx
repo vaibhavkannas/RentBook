@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import CheckList from "@/components/CheckList";
 import PrepareSheet from "@/components/PrepareSheet";
-import { ButtonLink } from "@/components/ui/Button";
+import { ButtonLink, ExternalButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { Page } from "@/components/ui/Page";
@@ -14,6 +14,7 @@ import { getViewer } from "@/lib/server/auth-guard";
 import { getSheetsContext } from "@/lib/server/context";
 import { parseAllowedEmails } from "@/lib/server/env";
 import { setupReport } from "@/lib/server/setup-report";
+import { sheetUrl, SHEET_LINK_LABEL } from "@/lib/sheet-link";
 import { headline } from "@/lib/setup-checks";
 import { prepareOffer } from "@/lib/setup-prepare";
 
@@ -55,6 +56,8 @@ export default async function SetupPage({
   const allGood = checks.every((check) => check.status === "ok");
   // Who may sign in: read-only here, because the list is a security setting that lives in the deployment, not in the app.
   const allowed = parseAllowedEmails(process.env);
+  // A plain link to the Sheet itself, only when SHEET_ID is a valid id (the owner is the only one who reaches this page).
+  const sheetHref = sheetUrl(process.env.SHEET_ID);
 
   return (
     <Page>
@@ -72,6 +75,13 @@ export default async function SetupPage({
       <CheckList
         checks={checks}
         extras={{
+          ...(sheetHref && {
+            3: (
+              <ExternalButtonLink href={sheetHref} variant="secondary" className="mt-3">
+                {SHEET_LINK_LABEL}
+              </ExternalButtonLink>
+            ),
+          }),
           6: (
             <>
               <p className="mt-3 text-sm text-muted">

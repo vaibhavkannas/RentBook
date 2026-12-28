@@ -11,6 +11,7 @@ import { TENANT_HEADERS, TENANTS_TAB } from "@/lib/sheets/tenants-store";
 import { captureLogs, type LogSpies } from "../support/logs";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, settingsGrid, settingsGridWithActive } from "../support/fixtures";
+import { withoutSheetLink } from "../support/sheet-link";
 import { smallTargets, unpressedTargets } from "../support/tap-targets";
 
 // The Set up page: the owner's guided check of the connection between the app and the Google Sheet, with the one button
@@ -148,6 +149,8 @@ describe("who sees the Set up page", () => {
     expect(html).not.toContain("Prepare my Sheet");
     expect(html).not.toContain(EMAIL);
     expect(html).not.toContain("<h2");
+    expect(html).not.toContain("Open Google Sheet");
+    expect(html).not.toContain(ENV.SHEET_ID);
   });
 
   it("shows a member no address from the list", async () => {
@@ -181,6 +184,26 @@ describe("the owner's view of a connected Sheet", () => {
   it("says everything is connected, in a success notice", async () => {
     const html = await render();
     expect(html).toMatch(/<p role="status" class="[^"]*\bbg-success-bg\b[^"]*"[^>]*>Everything is connected\.<\/p>/);
+  });
+
+  it("puts an Open Google Sheet link in the SHEET_ID card: a real link to the Sheet in a new tab, 44 px high", async () => {
+    const html = await render();
+    const link = html.match(/<a [^>]*href="https:\/\/docs\.google\.com\/spreadsheets\/d\/[^"]*"[^>]*>Open Google Sheet<\/a>/)?.[0] ?? "";
+    expect(link).toContain(`href="https://docs.google.com/spreadsheets/d/${ENV.SHEET_ID}/edit"`);
+    expect(link).toContain('target="_blank"');
+    expect(link).toContain('rel="noopener noreferrer"');
+    expect(link).toContain("min-h-11");
+    expect(html.split("Open Google Sheet").length - 1).toBe(1);
+    // It sits in step 3's card, after the SHEET_ID check and before step 4.
+    expect(html.indexOf("Open Google Sheet")).toBeGreaterThan(html.indexOf('id="step-3"'));
+    expect(html.indexOf("Open Google Sheet")).toBeLessThan(html.indexOf('id="step-4"'));
+  });
+
+  it("has no Sheet link when SHEET_ID is not a valid id (a pasted address), and never builds one from it", async () => {
+    setEnv({ ...ENV, SHEET_ID: `https://docs.google.com/spreadsheets/d/${ENV.SHEET_ID}/edit` });
+    const html = await render();
+    expect(html).not.toContain("Open Google Sheet");
+    expect(html).not.toContain('target="_blank"');
   });
 
   it("has a card for each of the six steps, in order, each with its status", async () => {
@@ -510,7 +533,7 @@ describe("what the page never shows", () => {
       expect(html, name).toContain(CANARY_EMAIL);
       // The owner's own address is shown once, in "Who has access" (the allowed list is read-only there), and nowhere else.
       expect(html.split(owner).length - 1, `${name}: the owner's address`).toBe(1);
-      const rest = html.replaceAll(CANARY_EMAIL, "").replaceAll(owner, "");
+      const rest = withoutSheetLink(html, sheetId).replaceAll(CANARY_EMAIL, "").replaceAll(owner, "");
       for (const canary of [...CANARIES, "CANARY", "2031", "BEGIN PRIVATE KEY", "MIIE"]) expect(rest, `${name}: ${canary}`).not.toContain(canary);
     }
   });
@@ -520,7 +543,7 @@ describe("what the page never shows", () => {
     mocks.getSheetsContext.mockImplementation(() => {
       throw configError("GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON.");
     });
-    const html = (await render()).replaceAll(owner, "");
+    const html = withoutSheetLink(await render(), sheetId).replaceAll(owner, "");
     for (const canary of [...CANARIES, "CANARY"]) expect(html, canary).not.toContain(canary);
 
     setEnv(env);
@@ -530,14 +553,16 @@ describe("what the page never shows", () => {
     broken.tabs.get(SETTINGS_TAB)![2][2] = "Tenant9";
     serveSheet(broken);
     const second = await render();
-    for (const canary of [...CANARIES, "CANARY"]) expect(second.replaceAll(CANARY_EMAIL, "").replaceAll(owner, ""), canary).not.toContain(canary);
+    for (const canary of [...CANARIES, "CANARY"]) expect(withoutSheetLink(second, sheetId).replaceAll(CANARY_EMAIL, "").replaceAll(owner, ""), canary).not.toContain(canary);
   });
 
   it("does not print the version, the host or the Sheet's address", async () => {
     const html = await render();
     expect(html).not.toContain("Version");
     expect(html).not.toContain(pkg.version);
-    expect(html).not.toContain("docs.google.com");
-    expect(html).not.toContain(ENV.SHEET_ID);
+    // The one place the id is: the owner's Open Google Sheet link, in its own address and nowhere else.
+    const bare = withoutSheetLink(html, ENV.SHEET_ID);
+    expect(bare).not.toContain("docs.google.com");
+    expect(bare).not.toContain(ENV.SHEET_ID);
   });
 });

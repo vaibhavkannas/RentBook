@@ -23,6 +23,8 @@ import {
   KNOWN_PLAYWRIGHT,
   lastLines,
   leaked,
+  sheetAddress,
+  withoutSheetLink,
   linkTree,
   once,
   parseArgs,
@@ -805,5 +807,15 @@ describe.skipIf(process.platform === "win32")("the watchdog", () => {
   it("ends with the exit code of the command, so a build that fails still fails", () => {
     const run = spawnSync(process.execPath, watched(process.pid, [process.execPath, "-e", "process.exit(7)"], 100), { encoding: "utf8" });
     expect(run.status).toBe(7);
+  });
+});
+
+describe("withoutSheetLink", () => {
+  it("takes out only the Sheet link's address, so the id anywhere else on a page is still a leak", () => {
+    const id = "sheet-id-0123456789";
+    expect(sheetAddress(id)).toBe(`https://docs.google.com/spreadsheets/d/${id}/edit`);
+    const page = `<a href="${sheetAddress(id)}">Open Google Sheet</a>`;
+    expect(leaked(withoutSheetLink(page, id), { SHEET_ID: id })).toEqual([]);
+    expect(leaked(withoutSheetLink(`${page} <p>${id}</p>`, id), { SHEET_ID: id })).toEqual(["SHEET_ID"]);
   });
 });

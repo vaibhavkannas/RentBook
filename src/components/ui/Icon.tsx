@@ -47,6 +47,7 @@ const PATHS = {
       <path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5" />
     </>
   ),
+  external: <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
   out: <path d="M10 5H6v14h4M14 8l4 4-4 4M18 12H9" />,
   cog: (
     <>

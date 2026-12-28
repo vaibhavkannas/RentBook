@@ -54,7 +54,7 @@ Copy `.env.example` to `.env.local` and fill it in. Put each value directly afte
 | `CSP_REPORT_ONLY` | Optional, and normally left out. An emergency switch that stops the browser blocking what the Content-Security-Policy forbids: see "Keeping your secrets safe" below. Only the value `1` turns it on |
 | `ALLOWED_EMAILS` | The Google accounts allowed to sign in, separated by commas. The first one is the owner and is the only person who can change Portion settings. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | The key file as one line. Use the second command below and paste |
-| `SHEET_ID` | From step 1 (the test copy) |
+| `SHEET_ID` | From step 1 (the test copy). It must be the bare ID, not the whole address: the owner's Open Google Sheet link in More and Set up is built from it only when it is |
 | `SCHEDULE_TAB` | Name of the tab that holds the month rows. Defaults to `Schedule` if left out. A tab that differs only by capitals or spaces is found too |
 | `TOTAL_HEADER` | Optional. The header text of the monthly total column, if your Schedule has one. It must appear once in the header row; capitals and extra spaces do not matter. When it is set, RentBook keeps that column up to date: a total that adds the row up with a formula is copied to each new month, and a total you typed is worked out and written. When it is left out, RentBook writes no total, so a total you type yourself goes out of date as you log payments |
 | `SETTINGS_TAB` | Optional. What RentBook's own settings tab is called in your Sheet. Defaults to `Settings`. Read "Giving RentBook's own tabs other names" below before you set it |

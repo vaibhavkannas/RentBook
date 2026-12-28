@@ -424,6 +424,17 @@ export function lastLines(text: string, count: number): string {
   return text.replace(/\s+$/, "").split("\n").slice(-count).join("\n");
 }
 
+/** The address the owner's Open Google Sheet link goes to, for the Sheet id a run made up. */
+export const sheetAddress = (sheetId: string) => `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
+
+/**
+ * The page without the owner's Sheet link's address, the one place the Sheet's id may be on a page (a member's page has no such
+ * link, so nothing is taken out of it).
+ */
+export function withoutSheetLink(html: string, sheetId: string): string {
+  return html.replaceAll(sheetAddress(sheetId), "");
+}
+
 /** The names of the canaries a text holds. Never the text or the value: a leak must not be repeated in the report. */
 export function leaked(text: string, canaries: Record<string, string>): string[] {
   return Object.entries(canaries)

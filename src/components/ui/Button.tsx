@@ -57,3 +57,13 @@ export function ButtonLink({
 }: ComponentProps<typeof Link> & Look) {
   return <Link {...rest} className={cx(buttonClasses(variant, size), className)} />;
 }
+
+/** A button-looking link to another site, opened in a new tab (the owner's Google Sheet). */
+export function ExternalButtonLink({
+  variant = "primary",
+  size = "md",
+  className,
+  ...rest
+}: ComponentProps<"a"> & Look) {
+  return <a target="_blank" rel="noopener noreferrer" {...rest} className={cx(buttonClasses(variant, size), className)} />;
+}

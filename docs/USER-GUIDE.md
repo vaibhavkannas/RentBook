@@ -52,7 +52,7 @@ For the owner: **More**, then **Portion settings**. For each portion, set **Paym
 
 ## Set up and Diagnostics
 
-For the owner. **Set up** checks each part of the connection to your Sheet and says what to do about anything that is wrong. **Prepare my Sheet** makes the tabs the app needs when they are missing. **Check again** runs the checks again. **Diagnostics** shows the version, whether the Sheet answers and how fast, and what each tab holds. Neither shows a secret or a tenant's details.
+For the owner. **Set up** checks each part of the connection to your Sheet and says what to do about problems. **Prepare my Sheet** makes the tabs the app needs when missing. **Check again** reruns them. **Diagnostics** shows the version, whether the Sheet answers, how fast, and what each tab holds. Neither shows a secret or a tenant's details. **Open Google Sheet** (**More**, **Set up**) opens your Sheet.
 
 ## Adding the app to the home screen
 

@@ -22,7 +22,7 @@ import { SAVE_UNCONFIRMED } from "@/lib/request-copy";
 import { OFFLINE_REFRESH_MESSAGE } from "@/lib/safe-refresh";
 import { undoConfirmationText, undoToastText } from "@/lib/undo-copy";
 import { CONFIG_FAULT_MESSAGE, LONG_PORTION, LONG_TENANT, PORTION_NAMES } from "../../tests/support/names";
-import { isPlainActivityAddress, leaked, scriptsWithoutNonce, type PwContext, type PwLocator, type PwPage } from "./helpers";
+import { isPlainActivityAddress, leaked, scriptsWithoutNonce, sheetAddress, withoutSheetLink, type PwContext, type PwLocator, type PwPage } from "./helpers";
 
 /**
  * The checks of the end-to-end run, and what they are given: the sweep (every page, as the owner and as a member, light and
@@ -131,7 +131,9 @@ async function inspect(run: Run, actor: Actor, address: string, expected: Expect
   if (html !== "" && !/<script/i.test(html)) problems.push(`${label}: the page has no script at all, so the nonce check proves nothing`);
   const bare = scriptsWithoutNonce(html);
   if (bare > 0) problems.push(`${label}: ${bare} script tags without a nonce`);
-  for (const canary of leaked(html, run.canaries)) problems.push(`${label}: the page holds the ${canary} value`);
+  if (actor.who !== "owner" && html.includes("docs.google.com/spreadsheets")) problems.push(`${label}: the page links to the Sheet, which only the owner is given`);
+  const forCanaries = actor.who === "owner" ? withoutSheetLink(html, run.canaries.SHEET_ID ?? "") : html;
+  for (const canary of leaked(forCanaries, run.canaries)) problems.push(`${label}: the page holds the ${canary} value`);
   if (run.shots !== null) {
     await actor.page.screenshot({ path: path.join(run.shots, `${actor.who}-${actor.scheme}-${name}.png`), fullPage: true });
   }
@@ -647,8 +649,20 @@ const reports: Check = {
     await see(hike.getByText("Next payment", { exact: true }), `Next payment on ${P2}`);
     // More, Set up, and back.
     await tap(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "More", exact: true }), "the More tab");
+    // The owner's way to the Sheet itself: a plain link that opens in a new tab (never framed). The run's Sheet id is made up, so
+    // only the shape of the address is checked, and the link is not tapped.
+    const sheetLink = page.getByRole("link", { name: /^Open Google Sheet/ });
+    await see(sheetLink, "the Open Google Sheet link on More");
+    const moreHref = (await sheetLink.getAttribute("href")) ?? "";
+    if (moreHref !== sheetAddress(run.canaries.SHEET_ID ?? "") || !/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+\/edit$/.test(moreHref)) {
+      run.problem("the Open Google Sheet link on More does not go to the Sheet's address");
+    }
+    if ((await sheetLink.getAttribute("target")) !== "_blank" || (await sheetLink.getAttribute("rel")) !== "noopener noreferrer") {
+      run.problem("the Open Google Sheet link on More does not open in a new tab with noopener noreferrer");
+    }
     await tap(page.getByRole("link", { name: /^Set up/ }), "Set up");
     await arrive(page, "Set up", (url) => url.pathname === "/setup" && url.searchParams.get("month") === key);
+    await see(page.getByRole("link", { name: "Open Google Sheet", exact: true }), "the Open Google Sheet link on Set up");
     const allGood = headline([{ id: "x", step: 1, title: "x", status: "ok", detail: "" }]);
     await see(page.getByText(allGood, { exact: true }), `"${allGood}" on Set up`);
     await tap(page.getByRole("link", { name: "Back to More" }), "the arrow back");

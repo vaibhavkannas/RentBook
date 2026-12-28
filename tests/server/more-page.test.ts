@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../../package.json";
 import { BRAND } from "@/lib/brand";
 import { buttonClasses, pillClasses } from "@/lib/ui-classes";
@@ -48,6 +48,51 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.theme = undefined;
   asMember();
+});
+
+describe("the Open Google Sheet link", () => {
+  const SHEET = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.SHEET_ID;
+    process.env.SHEET_ID = SHEET;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.SHEET_ID;
+    else process.env.SHEET_ID = saved;
+  });
+
+  it("shows the owner a real link to the Sheet, in a new tab, 48 px high at least", async () => {
+    asOwner();
+    const html = await render();
+    const link = html.match(/<a [^>]*>(?:(?!<\/a>)[\s\S])*Open Google Sheet[\s\S]*?<\/a>/)?.[0] ?? "";
+    expect(link).toContain(`href="https://docs.google.com/spreadsheets/d/${SHEET}/edit"`);
+    expect(link).toContain('target="_blank"');
+    expect(link).toContain('rel="noopener noreferrer"');
+    expect(link).toContain("min-h-12");
+    expect(smallTargets(html)).toEqual([]);
+    expect(unpressedTargets(html)).toEqual([]);
+  });
+
+  it("shows a member neither the link nor the Sheet's id", async () => {
+    asMember();
+    const html = await render();
+    expect(html).not.toContain("Open Google Sheet");
+    expect(html).not.toContain(SHEET);
+    expect(html).not.toContain("docs.google.com");
+  });
+
+  it("shows the owner no link when SHEET_ID is not a valid id", async () => {
+    asOwner();
+    for (const bad of ["", "  ", "short", `https://docs.google.com/spreadsheets/d/${SHEET}/edit`, `${SHEET}"onmouseover="x`, "has space in it 123456"]) {
+      process.env.SHEET_ID = bad;
+      const html = await render();
+      expect(html, bad).not.toContain("Open Google Sheet");
+      expect(html, bad).not.toContain("docs.google.com");
+    }
+    delete process.env.SHEET_ID;
+    expect(await render()).not.toContain("Open Google Sheet");
+  });
 });
 
 describe("the More page", () => {

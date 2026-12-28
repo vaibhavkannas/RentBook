@@ -5,13 +5,14 @@ import Appearance from "@/components/Appearance";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Card } from "@/components/ui/Card";
 import { Page } from "@/components/ui/Page";
-import { MenuGroup, MenuRow } from "@/components/ui/MenuGroup";
+import { ExternalMenuRow, MenuGroup, MenuRow } from "@/components/ui/MenuGroup";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pill } from "@/components/ui/Pill";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { monthParam, withMonth } from "@/lib/app-nav";
 import { BRAND } from "@/lib/brand";
+import { sheetUrl, SHEET_LINK_LABEL } from "@/lib/sheet-link";
 import { getViewer } from "@/lib/server/auth-guard";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import pkg from "../../../package.json";
@@ -30,6 +31,9 @@ export default async function MorePage({
   const month = monthParam((await searchParams).month);
   // The Appearance choice, so the right button is pressed in the first paint.
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+
+  // The owner's way to the Sheet itself. Owner only, like Set up; no link at all when SHEET_ID is not a valid id.
+  const sheetHref = viewer.isOwner ? sheetUrl(process.env.SHEET_ID) : null;
 
   return (
     <Page>
@@ -64,6 +68,9 @@ export default async function MorePage({
               title="Portion settings"
               hint="Cycles, hikes, and adding or switching off portions"
             />
+            {sheetHref && (
+              <ExternalMenuRow href={sheetHref} icon="grid" title={SHEET_LINK_LABEL} hint="Opens your Sheet in a new tab or the Sheets app" />
+            )}
             <MenuRow href={withMonth("/setup", month)} icon="check" title="Set up" hint="Check each part of the connection to your Sheet" />
             <MenuRow href={withMonth("/diagnostics", month)} icon="list" title="Diagnostics" hint="How the app and your Sheet are doing" />
           </MenuGroup>
