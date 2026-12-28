@@ -20,7 +20,7 @@ import type { PortionConfig } from "@/lib/domain/types";
 import { lastRentMonth, vacancyOf } from "@/lib/domain/vacancy";
 import { isValidIsoDay, todayIso, ymKey } from "@/lib/domain/year-month";
 import { conflict, PAGE_OUT_OF_DATE_MESSAGE, sheetStructure, unknownPortion, validation } from "@/lib/errors";
-import { formatMonthTitle, wholeRupeesMessage } from "@/lib/format";
+import { formatDay, formatMonthTitle, wholeRupeesMessage } from "@/lib/format";
 import { RELOAD_HINT, reloadThen } from "@/lib/recovery-hint";
 import { errorLogFields, logEvent } from "@/lib/server/log";
 import { text } from "./cells";
@@ -119,8 +119,16 @@ function requireOpenTenancy(snapshot: Snapshot, id: string, today: string): Tena
   if (!found) {
     throw conflict(`These tenant details are no longer in the Tenants tab in your Sheet. ${reloadThen("check the details")}`);
   }
-  if (found.moveOut !== "" && !isLeaving(found, today)) {
-    throw conflict(`${found.tenant} has already moved out. ${reloadThen("check the details")}`);
+  if (found.moveOut !== "") {
+    if (!isLeaving(found, today)) {
+      throw conflict(`${found.tenant} has already moved out. ${reloadThen("check the details")}`);
+    }
+    // A tenant with a date still to come can be changed only while the page shows them as the current tenant: the Schedule names
+    // them and nobody else has an open tenancy. After another tenant took over, the old one is a past tenant.
+    const shown = leavingTenancy(snapshot.tenancies, found.portionId, today, scheduleTenantOf(snapshot, found.portionId));
+    if (shown !== found) {
+      throw conflict(`${found.tenant} is no longer the current tenant. ${reloadThen("check the details")}`);
+    }
   }
   return found;
 }
@@ -219,6 +227,11 @@ async function updateTenancy(
     throw validation("That tenancy belongs to a different portion.");
   }
   requireSeen(stored, input.expectedUpdatedAt);
+  // A tenant with a Move-out date cannot have moved in after it: that would be a stay that never happened (a Move-in one day
+  // after the date makes the tenancy count as one that never began).
+  if (isValidIsoDay(stored.moveOut) && fields.moveIn > stored.moveOut) {
+    throw validation(`Move-in date cannot be after the move-out date (${formatDay(stored.moveOut)}).`, "moveIn");
+  }
 
   // Only what the person actually changed is written. A cell the app cannot read (text typed into Advance, an
   // unknown status) and a value that is the same as before are left exactly as they are in the Sheet.
@@ -491,15 +504,14 @@ export async function getPortionTenants(
   const today = todayIso(options.now ?? new Date());
   const open = currentTenancy(snapshot.tenancies, portionId);
   const named = (t: Tenancy) => scheduleTenant !== null && sameTenantName(t.tenant, scheduleTenant);
-  const leaving = open === null ? leavingTenancy(snapshot.tenancies, portionId, today) : null;
-  const leavingCurrent = leaving !== null && named(leaving) ? leaving : null;
+  const leavingCurrent = open === null ? leavingTenancy(snapshot.tenancies, portionId, today, scheduleTenant) : null;
   const matches = open !== null && named(open);
   return {
     portion,
     scheduleTenant,
     current: matches ? open : leavingCurrent,
     mismatched: open !== null && !matches ? open : null,
-    past: pastTenancies(snapshot.tenancies, portionId, leavingCurrent ? today : undefined),
+    past: pastTenancies(snapshot.tenancies, portionId, leavingCurrent ? today : undefined, scheduleTenant),
     vacantSince: vacancyOf(snapshot.rows, snapshot.tenancies, portionId)?.since ?? null,
   };
 }

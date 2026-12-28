@@ -92,22 +92,33 @@ export function isLeaving(t: Pick<Tenancy, "moveIn" | "moveOut">, today: string)
  * The tenant of the portion who is still there but has a Move-out date after `today`: the last such row, and only when the portion
  * has no open tenancy (a row with no Move-out, which is the tenant who is there now). Null otherwise. The tenant page keeps this
  * tenant as the current one until their day, and `pastTenancies` leaves them out until then.
+ *
+ * Given `scheduleTenant` (the tenant the Schedule's latest entry names, null for none) only a row of that tenant counts, matched like
+ * everywhere else (case and spaces do not matter): a later leaving row of someone else (a New tenant that was undone) does not
+ * take the place of the tenant the Schedule names.
  */
-export function leavingTenancy(all: Tenancy[], portionId: string, today: string): Tenancy | null {
+export function leavingTenancy(
+  all: Tenancy[],
+  portionId: string,
+  today: string,
+  scheduleTenant?: string | null,
+): Tenancy | null {
   if (currentTenancy(all, portionId) !== null) return null;
+  if (scheduleTenant === null) return null;
   for (let index = all.length - 1; index >= 0; index--) {
     const candidate = all[index];
-    if (candidate.portionId === portionId && isLeaving(candidate, today)) return candidate;
+    if (candidate.portionId !== portionId || !isLeaving(candidate, today)) continue;
+    if (scheduleTenant === undefined || sameTenantName(candidate.tenant, scheduleTenant)) return candidate;
   }
   return null;
 }
 
 /**
  * Closed tenancies of the portion, newest move-out first; equal dates put the higher row first. Given `today`, the tenant who is
- * still leaving (see `leavingTenancy`) is not past yet and is left out.
+ * still leaving (see `leavingTenancy`, with the same `scheduleTenant`) is not past yet and is left out.
  */
-export function pastTenancies(all: Tenancy[], portionId: string, today?: string): Tenancy[] {
-  const leaving = today === undefined ? null : leavingTenancy(all, portionId, today);
+export function pastTenancies(all: Tenancy[], portionId: string, today?: string, scheduleTenant?: string | null): Tenancy[] {
+  const leaving = today === undefined ? null : leavingTenancy(all, portionId, today, scheduleTenant);
   return all
     .filter((t) => t.portionId === portionId && t.moveOut !== "" && t !== leaving)
     .sort((a, b) => {

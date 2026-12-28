@@ -383,4 +383,15 @@ describe("a tenant with a Move-out date still to come (India's today)", () => {
     expect(leavingTenancy([a, b], "p1", TODAY)).toBe(b);
     expect(pastTenancies([a, b], "p1", TODAY)).toEqual([a]);
   });
+
+  it("given the Schedule's tenant, picks the leaving row of that tenant, not just the last one (case and spaces do not matter)", () => {
+    // Farid was added after Asha, then undone: the Schedule names Asha again, so Asha is the one still there.
+    const asha = leaving({ rowNumber: 2, id: "t-asha", tenant: "Asha" });
+    const farid = leaving({ rowNumber: 3, id: "t-farid", tenant: "Farid", moveOut: "2027-05-01" });
+    expect(leavingTenancy([asha, farid], "p1", TODAY, " asha ")).toBe(asha);
+    expect(leavingTenancy([asha, farid], "p1", TODAY, "FARID")).toBe(farid);
+    expect(leavingTenancy([asha, farid], "p1", TODAY, "Hari")).toBeNull();
+    expect(leavingTenancy([asha, farid], "p1", TODAY, null)).toBeNull();
+    expect(pastTenancies([asha, farid], "p1", TODAY, "Asha")).toEqual([farid]);
+  });
 });

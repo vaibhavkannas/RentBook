@@ -52,8 +52,8 @@ export function agreementAlerts(snapshot: RentSnapshot, today: string): Agreemen
   const alerts: AgreementAlert[] = [];
   for (const portion of portions) {
     // A tenant whose Move-out date has not come yet is still the tenant there, so their agreement is still watched.
-    const current = currentTenancy(tenancies, portion.id) ?? leavingTenancy(tenancies, portion.id, today);
     const scheduleTenant = latestEntryRow(rows, portion.id)?.entry.tenant;
+    const current = currentTenancy(tenancies, portion.id) ?? leavingTenancy(tenancies, portion.id, today, scheduleTenant || null);
     if (!current || !scheduleTenant || !sameTenantName(current.tenant, scheduleTenant)) continue;
     const agreementEnd = current.agreementEnd.trim();
     if (!isValidIsoDay(agreementEnd)) continue;

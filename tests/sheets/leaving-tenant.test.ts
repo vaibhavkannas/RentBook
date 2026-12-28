@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AppError } from "@/lib/errors";
 import { getSettings, type SheetsContext } from "@/lib/sheets/service";
 import { getPortionTenants, moveOutTenancy, saveTenancy } from "@/lib/sheets/tenancy-service";
-import { readTenancies } from "@/lib/sheets/tenants-store";
+import { appendTenancy, readTenancies } from "@/lib/sheets/tenants-store";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, TOTAL_HEADER } from "../support/fixtures";
 
@@ -89,5 +89,79 @@ describe("a Move-out date in the future", () => {
     const data = await getPortionTenants(ctx, "p1", { now: new Date("2026-10-06T06:00:00Z") });
     expect(data.current).toBeNull();
     expect(data.past.map((t) => t.id)).toEqual([tenancy.id]);
+  });
+});
+
+const EDIT_NOW = new Date("2026-10-07T04:30:00Z");
+const hand = (over: Record<string, unknown>) => ({
+  id: "t-farid", portionId: "p1", tenant: "Farid", phone: "", moveIn: "2026-10-01", agreementEnd: "", advance: null, advanceDate: "",
+  advanceStatus: null, refund: null, deductions: null, notes: "", moveOut: "", updatedBy: "owner@example.com", updatedAt: "2026-10-01T05:00:00.000Z",
+  ...over,
+}) as Parameters<typeof appendTenancy>[1];
+
+async function refused(run: () => Promise<unknown>): Promise<AppError> {
+  const error = await run().then(() => null, (e: unknown) => e);
+  expect(error).toBeInstanceOf(AppError);
+  return error as AppError;
+}
+
+describe("changing the Move-in date of a tenant who is leaving", () => {
+  const edit = (ctx: SheetsContext, tenancy: { id: string; updatedAt: string }, moveIn: string) =>
+    saveTenancy(ctx, { portionId: "p1", tenant: "Asha", id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, fields: { ...FIELDS, moveIn, agreementEnd: "" } }, { now: EDIT_NOW, updatedBy: "owner@example.com" });
+
+  it("refuses a Move-in after the Move-out date, even by one day, with a message on the move-in field", async () => {
+    const { ctx, tenancy } = await leaving("2027-03-15");
+    for (const moveIn of ["2027-03-16", "2027-05-01"]) {
+      const error = await refused(() => edit(ctx, tenancy, moveIn));
+      expect(error.code, moveIn).toBe("validation");
+      expect(error.details).toEqual({ field: "moveIn" });
+      expect(error.message).toBe("Move-in date cannot be after the move-out date (15 Mar 2027).");
+    }
+    expect((await readTenancies(ctx.gateway))[0].moveIn).toBe("2026-01-15");
+  });
+
+  it("allows a Move-in on the Move-out day itself, and any day before it", async () => {
+    const { ctx, tenancy } = await leaving("2027-03-15");
+    const { tenancy: same } = await edit(ctx, tenancy, "2027-03-15");
+    expect(same.moveIn).toBe("2027-03-15");
+    const { tenancy: earlier } = await edit(ctx, same, "2026-02-01");
+    expect(earlier.moveIn).toBe("2026-02-01");
+  });
+
+  it("does not check anything against a tenancy with no Move-out date", async () => {
+    const fake = new FakeGateway({ Schedule: baseSchedule() });
+    const ctx: SheetsContext = { gateway: fake, scheduleTab: "Schedule", totalHeader: TOTAL_HEADER };
+    await getSettings(ctx);
+    const { tenancy } = await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: FIELDS }, OPTIONS);
+    expect((await edit(ctx, tenancy, "2030-01-01")).tenancy.moveIn).toBe("2030-01-01");
+  });
+});
+
+describe("a leaving tenant after another tenant took over", () => {
+  it("refuses to change the old tenant's Move-out date or details when a tenant with no Move-out date is now there", async () => {
+    const { ctx, tenancy } = await leaving("2027-03-15");
+    await appendTenancy(ctx.gateway, hand({}));
+    const now = EDIT_NOW;
+    for (const run of [
+      () => moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, moveOut: "2027-03-20" }, { now, updatedBy: "owner@example.com" }),
+      () => saveTenancy(ctx, { portionId: "p1", tenant: "Asha", id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, fields: FIELDS }, { now, updatedBy: "owner@example.com" }),
+    ]) {
+      const error = await refused(run);
+      expect(error.code).toBe("conflict");
+      expect(error.message).toContain("Asha is no longer the current tenant");
+    }
+    expect((await readTenancies(ctx.gateway))[0].moveOut).toBe("2027-03-15");
+  });
+
+  it("keeps the tenant who is named by the Schedule as the current one when a later leaving row is of another name", async () => {
+    const { ctx, tenancy } = await leaving("2027-03-15");
+    // Farid came after Asha, got details and a future move-out; his New tenant was then undone, so the Schedule names Asha again
+    await appendTenancy(ctx.gateway, hand({ moveOut: "2027-05-01" }));
+    const data = await getPortionTenants(ctx, "p1", { now: EDIT_NOW });
+    expect(data.current?.id).toBe(tenancy.id);
+    expect(data.past.map((t) => t.tenant)).toEqual(["Farid"]);
+    // and Asha can still be changed
+    const { tenancy: moved } = await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, moveOut: "2027-03-20" }, { now: EDIT_NOW, updatedBy: "owner@example.com" });
+    expect(moved.moveOut).toBe("2027-03-20");
   });
 });
