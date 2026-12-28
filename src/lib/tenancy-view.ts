@@ -84,6 +84,11 @@ export const MOVE_OUT_OUTCOME_HINT =
 /** Under the Refund and Deductions fields of the move-out form. */
 export const MOVE_OUT_RUPEES_HINT = "Whole rupees, leave blank if none.";
 
+/** Under the Refund or Deductions field when an amount is already recorded: blank keeps it, a typed value replaces it. */
+export function recordedAmountHint(recorded: number): string {
+  return `Whole rupees. Leave blank to keep ${formatRupees(recorded)} as recorded. Type an amount to replace it.`;
+}
+
 /** The line under the "Add details" heading: whose details these are, and where a different tenant is added. */
 export function addDetailsHint(scheduleTenant: string): string {
   return `Adding details for ${scheduleTenant}. A new tenant is added with New tenant on the month screen.`;

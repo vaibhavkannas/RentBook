@@ -154,18 +154,18 @@ export type MoveOutFormText = {
 };
 
 /**
- * The move-out form's starting values: the day, the outcome the tenancy has now (Held if unknown), the refund and the deductions
- * already recorded (a tenant who is leaving has them, so saving again keeps them) and its notes.
+ * The move-out form's starting values: the day, the outcome the tenancy has now (Held if unknown) and its notes. The refund and
+ * the deductions start empty: empty means "keep what is recorded", so a stale page can never write them back over the Sheet.
  */
 export function emptyMoveOutForm(
   today: string,
-  current: { advanceStatus: AdvanceStatus | null; notes: string; refund?: number | null; deductions?: number | null },
+  current: { advanceStatus: AdvanceStatus | null; notes: string },
 ): MoveOutFormText {
   return {
     moveOut: today,
     advanceStatus: current.advanceStatus ?? "Held",
-    refund: current.refund == null ? "" : String(current.refund),
-    deductions: current.deductions == null ? "" : String(current.deductions),
+    refund: "",
+    deductions: "",
     notes: current.notes,
   };
 }

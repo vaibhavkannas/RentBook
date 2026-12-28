@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, TextArea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
@@ -30,7 +30,7 @@ import {
   TENANCY_NO_CONFIRMATION,
   type TenancyApiBody,
 } from "@/lib/tenancy-response";
-import { MOVE_OUT_OUTCOME_HINT, MOVE_OUT_RUPEES_HINT } from "@/lib/tenancy-view";
+import { MOVE_OUT_OUTCOME_HINT, MOVE_OUT_RUPEES_HINT, recordedAmountHint } from "@/lib/tenancy-view";
 import { useFieldFocus } from "./useFieldFocus";
 
 /** The fields a message can be about, by the form's own names: a tenant with no details on file has only the day. */
@@ -42,6 +42,8 @@ type Props = {
   target: MoveOutTarget | RecordMoveOutTarget;
   /** The starting values. The form starts again from them every time it is opened. */
   initial: MoveOutFormText;
+  /** The refund and the deductions already recorded: the form starts empty, and blank keeps them. */
+  recorded?: { refund: number | null; deductions: number | null };
   /** Only used in the button's name, and in the toast. */
   tenant: string;
   /** The portion's name, for the toast that says it is vacant. */
@@ -72,6 +74,7 @@ const OUTCOMES: Array<{ value: AdvanceStatus; label: string }> = [
 export default function MoveOutForm({
   target,
   initial,
+  recorded,
   tenant,
   portionName,
   portionId,
@@ -86,7 +89,6 @@ export default function MoveOutForm({
   // What is wrong: a message under the field it is about, or in the form's own box when it is about the form.
   const [problem, setProblem] = useState<FormProblem | null>(null);
   const field = useFieldFocus(problem);
-  const rupeesHint = useId();
   const openButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
 
@@ -199,35 +201,35 @@ export default function MoveOutForm({
               </Field>
             )}
 
-            {/* One hint covers both amounts, so each field points at it. */}
             {onFile && (
-              <div>
-                <Field label="Refund (₹)" error={problemAt(problem, "refund")}>
+              <>
+                <Field
+                  label="Refund (₹)"
+                  hint={recorded?.refund == null ? MOVE_OUT_RUPEES_HINT : recordedAmountHint(recorded.refund)}
+                  error={problemAt(problem, "refund")}
+                >
                   <Input
                     ref={field("refund")}
                     value={form.refund}
                     onChange={(event) => set({ refund: event.target.value }, "refund")}
                     inputMode="numeric"
                     autoComplete="off"
-                    aria-describedby={rupeesHint}
                   />
                 </Field>
-                <div className="mt-3">
-                  <Field label="Deductions (₹)" error={problemAt(problem, "deductions")}>
-                    <Input
-                      ref={field("deductions")}
-                      value={form.deductions}
-                      onChange={(event) => set({ deductions: event.target.value }, "deductions")}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-describedby={rupeesHint}
-                    />
-                  </Field>
-                </div>
-                <p id={rupeesHint} className="mt-1 text-sm text-muted">
-                  {MOVE_OUT_RUPEES_HINT}
-                </p>
-              </div>
+                <Field
+                  label="Deductions (₹)"
+                  hint={recorded?.deductions == null ? MOVE_OUT_RUPEES_HINT : recordedAmountHint(recorded.deductions)}
+                  error={problemAt(problem, "deductions")}
+                >
+                  <Input
+                    ref={field("deductions")}
+                    value={form.deductions}
+                    onChange={(event) => set({ deductions: event.target.value }, "deductions")}
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                </Field>
+              </>
             )}
 
             <Field label="Notes">

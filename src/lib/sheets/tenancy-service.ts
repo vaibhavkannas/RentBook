@@ -230,7 +230,7 @@ async function updateTenancy(
   // A tenant with a Move-out date cannot have moved in after it: that would be a stay that never happened (a Move-in one day
   // after the date makes the tenancy count as one that never began).
   if (isValidIsoDay(stored.moveOut) && fields.moveIn > stored.moveOut) {
-    throw validation(`Move-in date cannot be after the move-out date (${formatDay(stored.moveOut)}).`, "moveIn");
+    throw validation(`Move-in date cannot be after the move-out date (${formatDay(stored.moveOut)}).`, "fields.moveIn");
   }
 
   // Only what the person actually changed is written. A cell the app cannot read (text typed into Advance, an

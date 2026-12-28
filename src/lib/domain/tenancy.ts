@@ -94,7 +94,7 @@ export function isLeaving(t: Pick<Tenancy, "moveIn" | "moveOut">, today: string)
  * tenant as the current one until their day, and `pastTenancies` leaves them out until then.
  *
  * Given `scheduleTenant` (the tenant the Schedule's latest entry names, null for none) only a row of that tenant counts, matched like
- * everywhere else (case and spaces do not matter): a later leaving row of someone else (a New tenant that was undone) does not
+ * everywhere else (only case and surrounding spaces are ignored): a later leaving row of someone else (a New tenant that was undone) does not
  * take the place of the tenant the Schedule names.
  */
 export function leavingTenancy(

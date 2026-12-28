@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/format";
 import { describe, expect, it } from "vitest";
 import {
   addDetailsHint,
@@ -6,6 +7,7 @@ import {
   lastUpdatedText,
   MOVE_OUT_OUTCOME_HINT,
   MOVE_OUT_RUPEES_HINT,
+  recordedAmountHint,
   changeMoveOutHint,
   movesOutText,
   moveOutHint,
@@ -247,6 +249,7 @@ describe("the move-out form hints", () => {
 
   it("say that Refund and Deductions are whole rupees and may stay blank", () => {
     expect(MOVE_OUT_RUPEES_HINT).toBe("Whole rupees, leave blank if none.");
+    expect(recordedAmountHint(15000)).toBe(`Whole rupees. Leave blank to keep ${formatRupees(15000)} as recorded. Type an amount to replace it.`);
   });
 });
 

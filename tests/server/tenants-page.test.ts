@@ -465,7 +465,7 @@ describe("the tenant details page: moving out and vacancy", () => {
         expect(found.some((element) => element.type === TenancyForm)).toBe(true);
       });
 
-      it("shows the refund and the deductions already recorded on the card, and starts the form with them", async () => {
+      it("shows the refund and the deductions already recorded on the card, and starts the form empty with them as what blank keeps", async () => {
         mocks.getPortionTenants.mockResolvedValue(data({ current: tenancy({ moveOut: "2027-03-15", refund: 15000, deductions: 5000 }), vacantSince: "2027-03-15" }));
         const html = await render();
         const card = html.slice(html.indexOf('id="current-heading"'), html.indexOf('id="past-heading"'));
@@ -473,8 +473,12 @@ describe("the tenant details page: moving out and vacancy", () => {
         expect(card).toContain(formatRupees(15000));
         expect(card).toContain("Deductions");
         expect(card).toContain(formatRupees(5000));
-        const form = (await tree()).find((element) => element.type === MoveOutForm)?.props.initial as { refund: string; deductions: string };
-        expect([form.refund, form.deductions]).toEqual(["15000", "5000"]);
+        const props = (await tree()).find((element) => element.type === MoveOutForm)?.props as {
+          initial: { refund: string; deductions: string };
+          recorded: { refund: number | null; deductions: number | null };
+        };
+        expect([props.initial.refund, props.initial.deductions]).toEqual(["", ""]);
+        expect(props.recorded).toEqual({ refund: 15000, deductions: 5000 });
       });
 
       it("shows no Refund or Deductions rows when none were recorded", async () => {

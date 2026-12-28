@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AppError } from "@/lib/errors";
 import { getSettings, type SheetsContext } from "@/lib/sheets/service";
 import { getPortionTenants, moveOutTenancy, saveTenancy } from "@/lib/sheets/tenancy-service";
-import { appendTenancy, readTenancies } from "@/lib/sheets/tenants-store";
+import { appendTenancy, readTenancies, TENANTS_TAB } from "@/lib/sheets/tenants-store";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, TOTAL_HEADER } from "../support/fixtures";
 
@@ -114,7 +114,7 @@ describe("changing the Move-in date of a tenant who is leaving", () => {
     for (const moveIn of ["2027-03-16", "2027-05-01"]) {
       const error = await refused(() => edit(ctx, tenancy, moveIn));
       expect(error.code, moveIn).toBe("validation");
-      expect(error.details).toEqual({ field: "moveIn" });
+      expect(error.details).toEqual({ field: "fields.moveIn" });
       expect(error.message).toBe("Move-in date cannot be after the move-out date (15 Mar 2027).");
     }
     expect((await readTenancies(ctx.gateway))[0].moveIn).toBe("2026-01-15");
@@ -163,5 +163,42 @@ describe("a leaving tenant after another tenant took over", () => {
     // and Asha can still be changed
     const { tenancy: moved } = await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, moveOut: "2027-03-20" }, { now: EDIT_NOW, updatedBy: "owner@example.com" });
     expect(moved.moveOut).toBe("2027-03-20");
+  });
+});
+
+describe("changing only the Move-out date of a tenant who is leaving, from a page that is out of date about the amounts", () => {
+  const handEdit = async (fake: FakeGateway, id: string, refund: unknown, deductions: unknown) => {
+    const row = (await readTenancies(fake))[0].rowNumber;
+    const grid = fake.tabs.get(TENANTS_TAB)!;
+    grid[row - 1][9] = refund;
+    grid[row - 1][10] = deductions;
+  };
+  const NOW = { ...OPTIONS, now: new Date("2026-10-07T04:30:00Z") };
+
+  it("keeps a Refund and Deductions corrected by hand in the Sheet when the form sends only the date (blank)", async () => {
+    const { fake, ctx, tenancy } = await leaving("2027-03-15");
+    const first = await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, moveOut: "2027-03-15", refund: 15000, deductions: 5000 }, NOW);
+    await handEdit(fake, tenancy.id, 16000, 4000);
+    const { tenancy: saved } = await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: first.tenancy.updatedAt, moveOut: "2027-04-01" }, NOW);
+    expect(saved.moveOut).toBe("2027-04-01");
+    const [row] = await readTenancies(fake);
+    expect([row.refund, row.deductions]).toEqual([16000, 4000]);
+  });
+
+  it("keeps a non-whole amount typed by hand in the Sheet (12000.5) and still saves the new date", async () => {
+    const { fake, ctx, tenancy } = await leaving("2027-03-15");
+    await handEdit(fake, tenancy.id, 12000.5, 250.25);
+    const { tenancy: saved } = await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, moveOut: "2027-04-01" }, NOW);
+    expect(saved.moveOut).toBe("2027-04-01");
+    const [row] = await readTenancies(fake);
+    expect([row.refund, row.deductions]).toEqual([12000.5, 250.25]);
+  });
+
+  it("writes a typed Refund and Deductions, replacing the recorded ones", async () => {
+    const { fake, ctx, tenancy } = await leaving("2027-03-15");
+    const first = await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: tenancy.updatedAt, moveOut: "2027-03-15", refund: 15000, deductions: 5000 }, NOW);
+    await moveOutTenancy(ctx, { id: tenancy.id, expectedUpdatedAt: first.tenancy.updatedAt, moveOut: "2027-03-15", refund: 9000, deductions: 0 }, NOW);
+    const [row] = await readTenancies(fake);
+    expect([row.refund, row.deductions]).toEqual([9000, 0]);
   });
 });

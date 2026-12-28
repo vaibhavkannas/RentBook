@@ -277,6 +277,7 @@ export default async function TenantsPage({
               hasAdvance: current.advance !== null,
               initialNotes: current.notes,
             }}
+            recorded={{ refund: current.refund, deductions: current.deductions }}
             initial={{ ...emptyMoveOutForm(today, current), ...(current.moveOut !== "" && { moveOut: current.moveOut }) }}
           />
         </Card>

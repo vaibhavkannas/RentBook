@@ -1208,12 +1208,23 @@ const moveOut: Check = {
     await open(run, page, "/tenants/p3");
     // A date still to come: the form closes, the tenant stays the current tenant and the page says when they move out. Then the
     // date is changed the same way.
-    for (const date of [addDays(today, 60), addDays(today, 90)]) {
+    // The first time also records a refund and deductions; the second changes only the date, and the recorded amounts stay.
+    for (const [index, date] of [addDays(today, 60), addDays(today, 90)].entries()) {
       await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
       await type(page.getByLabel("Move-out date"), date, "a move-out date still to come");
+      if (index === 0) {
+        await type(page.getByLabel("Refund (₹)"), "15000", "a refund");
+        await type(page.getByLabel("Deductions (₹)"), "5000", "deductions");
+      } else {
+        // The form opens with both empty and says what blank keeps.
+        await see(page.getByText(`Leave blank to keep ${formatRupees(15000)} as recorded.`), "the Refund hint");
+        await see(page.getByText(`Leave blank to keep ${formatRupees(5000)} as recorded.`), "the Deductions hint");
+      }
       await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");
       await toast(page, moveOutToastText("Chitra", P3, date, today));
       await see(page.getByText(`Moves out ${formatDay(date)}`, { exact: true }), `Moves out ${formatDay(date)}`);
+      await see(page.getByText(formatRupees(15000), { exact: true }), "the recorded Refund on the card");
+      await see(page.getByText(formatRupees(5000), { exact: true }), "the recorded Deductions on the card");
       await until("the Move out form closed and ready again", async () => (await page.getByRole("button", { name: "Move out Chitra" }).count()) === 1 && (await page.getByRole("button", { name: "Record move-out" }).count()) === 0);
     }
     await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
