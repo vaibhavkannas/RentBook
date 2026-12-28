@@ -95,3 +95,65 @@ describe("what an undo of a New tenant does is what the card promised and the sc
     expect(withdrew).toBeGreaterThan(20);
   }, 120_000);
 });
+
+// The case the first test reaches only by chance: a New tenant (no details with the payment) closed a previous tenant who was still
+// open, details were added for the new tenant later (so no row carries the payment's own stamp), and then the payment is undone. The
+// server opens the previous tenant again and withdraws the later details; the card and the picture the screen shows at once, before
+// the page loads again, must say the same: the portion is let (pending), never vacant.
+describe("an undo of a New tenant that closed a still-open tenant and had details added later", () => {
+  it("is shown at once as the server does it, for 200 random histories", async () => {
+    let compared = 0;
+    let reopened = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const roll = random(seed * 7919);
+      let tick = 0;
+      const clock = () => new Date(Date.UTC(2026, 10, 5, 4, 30, 0) + 1000 * ++tick);
+      const pays = (by = "owner@example.com") => ({ now: clock(), retryDelayMs: 0, loggedBy: by });
+      const saves = (by = "owner@example.com") => ({ now: clock(), updatedBy: by });
+      const fake = new FakeGateway({ Schedule: baseSchedule(), [SETTINGS_TAB]: settingsGrid() });
+      const ctx: SheetsContext = { gateway: fake, scheduleTab: "Schedule", totalHeader: TOTAL_HEADER };
+      await logPayment(ctx, { month: { year: 2026, month: 10 }, portionId: "p3", amount: 9000, dateReceived: "2026-10-05" }, pays());
+      // The previous tenant, still open, with details whose move-in may be before, on or after the day the new tenant pays.
+      const previousMoveIn = roll.pick(["2026-01-15", "2026-11-01", "2026-11-05", "2026-11-20"]);
+      await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: { moveIn: previousMoveIn, phone: "1" } }, saves());
+
+      const first = (await getMonthView(ctx, NOV)).cards[0].entry;
+      const name = roll.pick(["Farid", "Gita", "Dev"]);
+      // Someone else on the same sheet logs the New tenant, or the owner does; with or without an Edit of that payment after.
+      const by = roll.pick(["owner@example.com", "member@example.com"]);
+      await logPayment(ctx, { month: NOV, portionId: "p1", amount: 6000, dateReceived: roll.pick(["2026-11-05", "2026-11-06"]), newTenantName: name, ...(first ? { overwrite: true, expected: first } : {}) }, pays(by));
+      if (roll.chance(0.3)) {
+        const paid = (await getMonthView(ctx, NOV)).cards[0].entry!;
+        await logPayment(ctx, { month: NOV, portionId: "p1", amount: 6100, dateReceived: "2026-11-06", overwrite: true, expected: paid }, pays(by));
+      }
+      // Details added later, by either person, with a move-in on any day.
+      await saveTenancy(ctx, { portionId: "p1", tenant: name, fields: { moveIn: roll.pick(["2026-11-05", "2026-11-01", "2026-12-01"]), phone: "7" } }, saves(roll.pick(["owner@example.com", "member@example.com"])));
+      if (roll.chance(0.3)) {
+        // The new tenant's details edited again after that.
+        const rows = (await loadSnapshot(ctx)).tenancies;
+        const mine = rows.findLast((t) => t.portionId === "p1" && t.tenant === name && t.moveOut === "");
+        if (mine) await saveTenancy(ctx, { portionId: "p1", tenant: name, id: mine.id, expectedUpdatedAt: mine.updatedAt, fields: { moveIn: mine.moveIn, phone: "8" } }, saves());
+      }
+
+      const before = (await getMonthView(ctx, NOV)).cards[0];
+      if (before.status !== "paid" || before.entry?.count !== 1) continue;
+      const shown = applyChange(before, { kind: "undo", portionId: "p1" });
+      const rowsBefore = (await loadSnapshot(ctx)).tenancies;
+      await undoPayment(ctx, { month: NOV, portionId: "p1", expected: before.entry }, pays());
+      const rowsAfter = (await loadSnapshot(ctx)).tenancies;
+      const after = (await getMonthView(ctx, NOV)).cards[0];
+      const label = `seed ${seed}`;
+      const opened = rowsAfter.some((t, i) => t.portionId === "p1" && rowsBefore[i].moveOut !== "" && t.moveOut === "");
+      expect([shown.status, shown.vacancy?.since ?? null], `${label}: the screen's picture`).toEqual([after.status, after.vacancy?.since ?? null]);
+      // The card's promise of the vacant picture is the server's: vacant after the undo only when no previous tenant was opened again.
+      expect(before.vacancyIfUndone !== undefined, `${label}: vacant if undone`).toBe(after.status === "vacant");
+      if (opened) {
+        reopened++;
+        expect(after.status, `${label}: a tenant opened again is let`).not.toBe("vacant");
+      }
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(80);
+    expect(reopened).toBeGreaterThan(30);
+  }, 120_000);
+});
