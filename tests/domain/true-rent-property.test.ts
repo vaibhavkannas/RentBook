@@ -264,6 +264,9 @@ const verdict = (problems: string[]) => problems.slice(0, 5);
 
 // ---- Group 1: the old rule is the oracle ----------------------------------------------------------------------------------
 
+/** The two "owes" cases take 3 to 4 seconds on an idle machine, so Vitest's 5 second default is too close on a busy one. */
+const SLOW_PROPERTY_MS = 20_000;
+
 describe("payments equal within each cycle: every figure is what the old rule gave", () => {
   const covered = newCoverage();
   const scenarios = SEEDS.map((seed) => generate(seed, false, covered));
@@ -345,7 +348,7 @@ describe("payments equal within each cycle: every figure is what the old rule ga
     }
     expect(verdict(problems)).toEqual([]);
     expect(listed).toBeGreaterThan(100);
-  });
+  }, SLOW_PROPERTY_MS);
 
   it("gives the year view the old received and due", () => {
     const problems: string[] = [];
@@ -535,7 +538,7 @@ describe("one-off amounts and first payments of any amount: the figures follow t
     }
     expect(verdict(problems)).toEqual([]);
     expect(listed).toBeGreaterThan(100);
-  });
+  }, SLOW_PROPERTY_MS);
 
   it("covered one-off amounts, first payments far off the hike and permanent changes where the count never resets", () => {
     for (const name of ["oneOffs", "farFirstPayments", "permanentChanges"] as const) {
