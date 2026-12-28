@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { monthParam, withMonth } from "@/lib/app-nav";
 import { todayIso } from "@/lib/domain/year-month";
 import { AppError } from "@/lib/errors";
-import { formatDay } from "@/lib/format";
+import { formatDay, formatRupees } from "@/lib/format";
 import { getViewer } from "@/lib/server/auth-guard";
 import { getSheetsContext } from "@/lib/server/context";
 import { readWrittenAt } from "@/lib/server/freshness";
@@ -218,6 +218,8 @@ export default async function TenantsPage({
               <Detail label="Moved in">{current.moveIn && formatDay(current.moveIn)}</Detail>
               <Detail label="Agreement ends">{current.agreementEnd.trim() && formatDay(current.agreementEnd.trim())}</Detail>
               <Detail label="Advance">{advance}</Detail>
+              {current.refund !== null && <Detail label="Refund">{formatRupees(current.refund)}</Detail>}
+              {current.deductions !== null && <Detail label="Deductions">{formatRupees(current.deductions)}</Detail>}
               <LongDetail label="Notes">{current.notes}</LongDetail>
               <Detail label="Last updated">{lastUpdatedText(current)}</Detail>
             </dl>

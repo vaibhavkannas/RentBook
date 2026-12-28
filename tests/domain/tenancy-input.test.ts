@@ -290,6 +290,16 @@ describe("emptyMoveOutForm", () => {
       notes: "Cheque",
     });
   });
+  it("starts the refund and the deductions from the amounts already recorded (a zero too), so saving again keeps them", () => {
+    expect(emptyMoveOutForm("2026-10-05", { advanceStatus: "Adjusted", notes: "", refund: 15000, deductions: 0 })).toMatchObject({
+      refund: "15000",
+      deductions: "0",
+    });
+    expect(emptyMoveOutForm("2026-10-05", { advanceStatus: "Adjusted", notes: "", refund: null, deductions: null })).toMatchObject({
+      refund: "",
+      deductions: "",
+    });
+  });
   it("starts the outcome as Held when none is known", () => {
     expect(emptyMoveOutForm("2026-10-05", { advanceStatus: null, notes: "" }).advanceStatus).toBe("Held");
   });

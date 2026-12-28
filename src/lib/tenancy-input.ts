@@ -153,16 +153,19 @@ export type MoveOutFormText = {
   notes: string;
 };
 
-/** The move-out form's starting values: the day, the outcome the tenancy has now (Held if unknown) and its notes. */
+/**
+ * The move-out form's starting values: the day, the outcome the tenancy has now (Held if unknown), the refund and the deductions
+ * already recorded (a tenant who is leaving has them, so saving again keeps them) and its notes.
+ */
 export function emptyMoveOutForm(
   today: string,
-  current: { advanceStatus: AdvanceStatus | null; notes: string },
+  current: { advanceStatus: AdvanceStatus | null; notes: string; refund?: number | null; deductions?: number | null },
 ): MoveOutFormText {
   return {
     moveOut: today,
     advanceStatus: current.advanceStatus ?? "Held",
-    refund: "",
-    deductions: "",
+    refund: current.refund == null ? "" : String(current.refund),
+    deductions: current.deductions == null ? "" : String(current.deductions),
     notes: current.notes,
   };
 }

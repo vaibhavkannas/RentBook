@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tenancy } from "@/lib/domain/tenancy";
 import { AppError, sheetStructure, validation } from "@/lib/errors";
-import { formatSavedAt } from "@/lib/format";
+import { formatRupees, formatSavedAt } from "@/lib/format";
 import type { TenancyLogItem } from "@/lib/sheets/tenancy-log-store";
 import type { PortionTenants } from "@/lib/sheets/tenancy-service";
 import { withoutComments } from "../support/source-scan";
@@ -463,6 +463,25 @@ describe("the tenant details page: moving out and vacancy", () => {
         const found = await tree();
         expect((found.find((element) => element.type === MoveOutForm)?.props.initial as { moveOut: string }).moveOut).toBe("2027-03-15");
         expect(found.some((element) => element.type === TenancyForm)).toBe(true);
+      });
+
+      it("shows the refund and the deductions already recorded on the card, and starts the form with them", async () => {
+        mocks.getPortionTenants.mockResolvedValue(data({ current: tenancy({ moveOut: "2027-03-15", refund: 15000, deductions: 5000 }), vacantSince: "2027-03-15" }));
+        const html = await render();
+        const card = html.slice(html.indexOf('id="current-heading"'), html.indexOf('id="past-heading"'));
+        expect(card).toContain("Refund");
+        expect(card).toContain(formatRupees(15000));
+        expect(card).toContain("Deductions");
+        expect(card).toContain(formatRupees(5000));
+        const form = (await tree()).find((element) => element.type === MoveOutForm)?.props.initial as { refund: string; deductions: string };
+        expect([form.refund, form.deductions]).toEqual(["15000", "5000"]);
+      });
+
+      it("shows no Refund or Deductions rows when none were recorded", async () => {
+        const html = await render();
+        const card = html.slice(html.indexOf('id="current-heading"'), html.indexOf('id="past-heading"'));
+        expect(card).not.toContain("Refund");
+        expect(card).not.toContain("Deductions");
       });
 
       it("does not show the line for a tenant with no move-out date", async () => {
