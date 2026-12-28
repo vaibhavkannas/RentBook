@@ -1,4 +1,5 @@
 import { nextCount, startsNewCycle, suggestAmount, sumAmounts } from "./rent-rules";
+import { formatMonthTitle } from "@/lib/format";
 import { currentTenancy, sameTenantName, summarize, withoutNewTenant, type Tenancy } from "./tenancy";
 import type {
   CellToFix,
@@ -10,6 +11,7 @@ import type {
   ScheduleRow,
   YearMonth,
 } from "./types";
+import { namesThatNeverCame, undoTakesDetailsBack } from "./new-tenant-undo";
 import { latestEntryRow, occupancyFor, occupancyWithoutEntry } from "./vacancy";
 import { compareYm } from "./year-month";
 
@@ -62,6 +64,23 @@ export function hasLaterEntry(
 
 export const LATER_ENTRY_LOG_REASON =
   "Later months have entries for this portion. Undo those first, newest first, then log this month and log them again.";
+
+/**
+ * Why a month that has no row of its own in the Schedule cannot be logged when a later month already has one: months are added in
+ * order (see ensureMonthRow). Undefined when the month has a row, or none is below it. The server says the same words.
+ */
+export function missingRowReason(rows: readonly ScheduleRow[], month: YearMonth): string | undefined {
+  if (rows.some((row) => compareYm(row.month, month) === 0)) return undefined;
+  const last = rows.reduce<ScheduleRow | null>((found, row) => (found === null || compareYm(row.month, found.month) > 0 ? row : found), null);
+  if (last === null || compareYm(month, last.month) > 0) return undefined;
+  return missingRowMessage(month, last.month);
+}
+
+/** "Can't add September 2026: the Schedule already has October 2026 below it. Add the row ...". */
+export function missingRowMessage(month: YearMonth, lastMonth: YearMonth): string {
+  const title = formatMonthTitle(month);
+  return `Can't add ${title}: the Schedule already has ${formatMonthTitle(lastMonth)} below it. Add the row for ${title} in your Sheet, in date order, then try again.`;
+}
 
 /** The portion's nearest entry after `month` (a month's lower row wins), or null. */
 export function findNextEntry(rows: ScheduleRow[], portionId: string, month: YearMonth): PortionEntry | null {
@@ -213,7 +232,14 @@ export function deriveMonthView(
     // undo of a payment 1 also takes back the tenancy a New tenant added with it.
     const occupancy =
       !entry || tenancies.some((t) => t.portionId === portion.id && t.moveOut !== "")
-        ? occupancyWithoutEntry(rows, entry?.count === 1 ? withoutNewTenant(tenancies, portion.id, entry.tenant) : tenancies, portion.id, month)
+        ? occupancyWithoutEntry(
+            rows,
+            entry?.count === 1
+              ? withoutNewTenant(tenancies, portion.id, entry.tenant, namesThatNeverCame(rows, portion.id, month, [entry.tenant], cellsToFix).length > 0)
+              : tenancies,
+            portion.id,
+            month,
+          )
         : null;
     if (!entry && occupancy?.state === "vacant") {
       return {
@@ -236,6 +262,14 @@ export function deriveMonthView(
     // Details are shown only for the tenant the card shows, so they never outlive a change of tenant.
     const name = entry?.tenant ?? next?.tenant;
     const current = currentTenancy(tenancies, portion.id);
+    const summary = current && name !== undefined && sameTenantName(current.tenant, name) ? summarize(current) : null;
+    // Why this month cannot be logged on the card: the same two refusals the server makes (see logPayment and ensureMonthRow).
+    const logBlocked =
+      !entry && next
+        ? hasLaterEntryOfTenant(rows, portion.id, month, next.tenant, next.startsNewCycle ? undefined : next.count)
+          ? LATER_ENTRY_LOG_REASON
+          : missingRowReason(rows, month)
+        : undefined;
     return {
       portionId: portion.id,
       name: portion.name,
@@ -246,14 +280,10 @@ export function deriveMonthView(
       rentReference: reference,
       rentDifference: entry && reference !== null ? entry.amount - reference : null,
       undoBlockedReason: entry && later ? LATER_ENTRY_REASON : null,
-      tenancy:
-        current && name !== undefined && sameTenantName(current.tenant, name)
-          ? summarize(current)
-          : null,
+      tenancy: summary,
       vacancy: null,
-      ...(!entry && next && hasLaterEntryOfTenant(rows, portion.id, month, next.tenant, next.startsNewCycle ? undefined : next.count)
-        ? { logBlockedReason: LATER_ENTRY_LOG_REASON }
-        : {}),
+      ...(logBlocked !== undefined ? { logBlockedReason: logBlocked } : {}),
+      ...(entry && undoTakesDetailsBack(rows, portion.id, month, entry, summary !== null, cellsToFix) ? { undoTakesDetails: true } : {}),
       // Only on the card of a switched-off portion (which is let in this month, so it is never vacant above).
       ...(portion.inactive ? { inactive: true } : {}),
       ...(!entry && later ? { laterEntry: true } : {}),

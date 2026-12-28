@@ -9,9 +9,11 @@ import {
   hasLaterEntryOfTenant,
   LATER_ENTRY_LOG_REASON,
   LATER_ENTRY_REASON,
+  missingRowMessage,
 } from "@/lib/domain/month-view";
 import { nextCount, sumAmounts } from "@/lib/domain/rent-rules";
 import { occupancyFor } from "@/lib/domain/vacancy";
+import { namesThatNeverCame } from "@/lib/domain/new-tenant-undo";
 import { MAX_RUPEES, sameTenantName, type Tenancy, type TenancyFields } from "@/lib/domain/tenancy";
 import { tenancyLogRows, type TenancyLogRow } from "@/lib/domain/tenancy-log";
 import type {
@@ -263,9 +265,7 @@ async function ensureMonthRow(
   // the very next one. The words say what to do: add the row by hand, or log the earlier month first.
   const title = formatMonthTitle(month);
   if (compareYm(month, last.month) <= 0) {
-    throw validation(
-      `Can't add ${title}: the Schedule already has ${formatMonthTitle(last.month)} below it. Add the row for ${title} in your Sheet, in date order, then try again.`,
-    );
+    throw validation(missingRowMessage(month, last.month));
   }
   const following = addMonths(last.month, 1);
   if (compareYm(month, following) > 0) {
@@ -868,14 +868,12 @@ async function reopenAfterUndo(
     if (requests.length === 0) return null;
     // Read the Tenants tab again right before writing to it: the rows to change are found where they are now.
     const tenancies = await readTenancies(ctx.gateway);
-    // After the undo, does the Schedule still name this tenant for the portion in any month? If not, they never came.
-    const stillNamed = loaded.rows.some(
-      (row) => compareYm(row.month, month) !== 0 && sameTenantName(row.entries.get(portion.id)?.tenant ?? "", removed.tenant),
-    );
+    // The tenants who never came: no other payment of their name is in the Schedule (the request's own names, a typo that a Replace closed included).
+    const gone = namesThatNeverCame(loaded.rows, portion.id, month, [removed.tenant, ...requests.map((r) => r.tenant)], loaded.cellsToFix ?? []);
     const { done, notConfirmed } = await takeBackNewTenant(
       ctx.gateway,
       tenancies,
-      { portionId: portion.id, requests, readLog: () => tenancyLogForUndo(ctx), gone: stillNamed ? null : removed.tenant },
+      { portionId: portion.id, requests, readLog: () => tenancyLogForUndo(ctx), gone },
       { now: options.now, updatedBy: options.loggedBy },
     );
     if (notConfirmed > 0) {

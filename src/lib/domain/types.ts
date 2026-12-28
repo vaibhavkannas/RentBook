@@ -100,6 +100,11 @@ export type PortionCard = {
    * On a paid card: the vacancy it would show if its payment were undone.
    */
   vacancyIfUndone?: Vacancy;
+  /**
+   * On a paid card: true when undoing its payment would also take back the tenant's details (a first payment of a tenant the
+   * Schedule names nowhere else, who has details on file). See new-tenant-undo.ts.
+   */
+  undoTakesDetails?: true;
   /** On a card that is not paid: true when a later month has an entry, so a payment logged now could not be undone. */
   laterEntry?: boolean;
   /** On a vacant card: the next payment had the tenant not left. It is the rent to measure by when the same tenant comes back. */

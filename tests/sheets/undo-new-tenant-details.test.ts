@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyChange } from "@/lib/optimistic";
 import { isWithdrawn } from "@/lib/domain/tenancy";
 import { overdueList } from "@/lib/domain/overdue";
 import { getMonthView, loadSnapshot, logPayment, undoPayment, type LogPaymentInput, type SheetsContext } from "@/lib/sheets/service";
 import { SETTINGS_TAB } from "@/lib/sheets/settings-store";
 import { TENANCY_LOG_TAB } from "@/lib/sheets/tenancy-log-store";
 import { getPortionTenants, moveOutTenancy, moveOutWithoutDetails, saveTenancy } from "@/lib/sheets/tenancy-service";
-import { TENANTS_TAB } from "@/lib/sheets/tenants-store";
+import { appendTenancy, TENANTS_TAB } from "@/lib/sheets/tenants-store";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, settingsGrid, TOTAL_HEADER } from "../support/fixtures";
 import { captureLogs, loggedLines, type LogSpies } from "../support/logs";
@@ -334,6 +335,140 @@ describe("undoing a New tenant whose details were added afterwards", () => {
     await undo(ctx, "Farid");
     expect((await stays(ctx))[1]).toEqual(["Farid", "2026-11-05", "2026-11-04"]);
     expect(await cards(ctx)).toEqual(VACANT);
+  });
+});
+
+describe("undoing a New tenant that was typed wrong and Replaced", () => {
+  const REPLACE = { overwrite: true, expected: { tenant: "Fraid", count: 1, amount: 6000 } };
+
+  it("withdraws the typo's row too, and leaves a vacant portion vacant with nothing owed", async () => {
+    const { ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    await pay(ctx, { newTenantName: "Fraid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Fraid", fields: ONLY_PHONE }, saves());
+    await pay(ctx, { newTenantName: "Farid", ...REPLACE });
+    await undo(ctx, "Farid");
+    expect(await stays(ctx)).toEqual([["Asha", "", "2026-09-20"], ["Fraid", "2026-11-05", "2026-11-04"]]);
+    expect({ cards: await cards(ctx), overdue: await overdue(ctx) }).toEqual({ cards: VACANT, overdue: [] });
+  });
+
+  it("opens only the old tenant on a let portion, never the typo", async () => {
+    const { ctx } = await ready();
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: ASHA }, saves());
+    await pay(ctx, { newTenantName: "Fraid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Fraid", fields: ONLY_PHONE }, saves());
+    await pay(ctx, { newTenantName: "Farid", ...REPLACE });
+    await undo(ctx, "Farid");
+    expect(await stays(ctx)).toEqual([["Asha", "2026-01-15", ""], ["Fraid", "2026-11-05", "2026-11-04"]]);
+    expect(await cards(ctx)).toEqual(LET);
+  });
+
+  it("keeps the earlier name's row when that name has other payments in the Schedule", async () => {
+    const { ctx } = await ready();
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: ASHA }, saves());
+    // Asha has paid August and September, so she is a real tenant: a New tenant of that name replaced by another undoes to her
+    await pay(ctx, { newTenantName: "Asha" });
+    await pay(ctx, { newTenantName: "Farid", overwrite: true, expected: { tenant: "Asha", count: 1, amount: 6000 } });
+    await undo(ctx, "Farid");
+    expect((await stays(ctx))[0]).toEqual(["Asha", "2026-01-15", ""]);
+  });
+});
+
+describe("undoing a New tenant: what is left alone", () => {
+  /** Dev's row, as the owner typed it into the Tenants tab before any payment of Dev (stamp: older than the payment, or none). */
+  const dev = (updatedAt: string, updatedBy: string) => ({
+    id: "t-dev", portionId: "p1", tenant: "Dev", phone: "", moveIn: "2026-11-01", agreementEnd: "", advance: 30000, advanceDate: "",
+    advanceStatus: null, refund: null, deductions: null, notes: "", moveOut: "", updatedBy, updatedAt,
+  });
+
+  it.each([
+    ["saved earlier", "2026-10-01T05:00:00.000Z", OWNER],
+    ["typed by hand with no stamp", "", ""],
+  ])("leaves details that were on file before the payment: %s", async (_what, updatedAt, updatedBy) => {
+    const { fake, ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    await appendTenancy(fake, dev(updatedAt, updatedBy));
+    await pay(ctx, { newTenantName: "Dev" });
+    await undo(ctx, "Dev");
+    expect((await stays(ctx))[1]).toEqual(["Dev", "2026-11-01", ""]);
+  });
+
+  it("leaves details alone when a payment of that tenant cannot be read (an amount typed as text)", async () => {
+    const { fake, ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    // October: Farid's first payment, with the amount typed as text, so it is no payment the app can read
+    fake.tabs.get("Schedule")![3].splice(1, 3, "Farid", 1, "6,000");
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    await undo(ctx, "Farid");
+    expect((await stays(ctx))[1]).toEqual(["Farid", "2026-11-05", ""]);
+  });
+});
+
+describe("the card, the month screen's own picture of an undo, and the server agree", () => {
+  const cardOf = async (ctx: SheetsContext, m = NOV) => (await getMonthView(ctx, m)).cards[0];
+
+  /** The status the screen shows at once for the undo, and the one the server's own month gives after it. */
+  async function bothAfterUndo(ctx: SheetsContext, tenant: string) {
+    const before = await cardOf(ctx);
+    const shown = applyChange(before, { kind: "undo", portionId: "p1" });
+    await undo(ctx, tenant);
+    const after = await cardOf(ctx);
+    return { before, shown: [shown.status, shown.next?.tenant ?? null], real: [after.status, after.next?.tenant ?? null] };
+  }
+
+  it("a New tenant with details typed later: sentence, and the same picture", async () => {
+    const { ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    const { before, shown, real } = await bothAfterUndo(ctx, "Farid");
+    expect(before.undoTakesDetails).toBe(true);
+    expect(shown).toEqual(real);
+    expect(real[0]).toBe("vacant");
+  });
+
+  it("a returning tenant with details added later: no sentence, details stay, and the same picture", async () => {
+    const { ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    await pay(ctx, { newTenantName: "Asha" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: ONLY_PHONE }, saves());
+    const { before, shown, real } = await bothAfterUndo(ctx, "Asha");
+    expect(before.undoTakesDetails).toBeUndefined();
+    expect(shown).toEqual(real);
+    expect(real).toEqual(["pending", "Asha"]);
+    expect((await stays(ctx)).at(-1)).toEqual(["Asha", "2026-11-05", ""]);
+  });
+
+  it("a long-standing tenant's first payment of a new cycle: no sentence, details stay", async () => {
+    const { ctx } = await ready();
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Asha", fields: ASHA }, saves());
+    // Asha has paid August and September; a payment 1 of hers in November starts a new cycle by hand
+    await pay(ctx, { newTenantName: "Asha" });
+    const before = await cardOf(ctx);
+    expect(before.entry).toMatchObject({ tenant: "Asha", count: 1 });
+    expect(before.tenancy).not.toBeNull();
+    expect(before.undoTakesDetails).toBeUndefined();
+  });
+
+  it("a Replaced typo: the picture shows the portion vacant, as the server does", async () => {
+    const { ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    await pay(ctx, { newTenantName: "Fraid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Fraid", fields: ONLY_PHONE }, saves());
+    await pay(ctx, { newTenantName: "Farid", overwrite: true, expected: { tenant: "Fraid", count: 1, amount: 6000 } });
+    const { shown, real } = await bothAfterUndo(ctx, "Farid");
+    expect(shown).toEqual(real);
+    expect(real[0]).toBe("vacant");
+  });
+
+  it("a payment that cannot be read keeps the sentence off", async () => {
+    const { fake, ctx } = await ready();
+    await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2026-09-20" }, saves());
+    fake.tabs.get("Schedule")![3].splice(1, 3, "Farid", 1, "6,000");
+    await pay(ctx, { newTenantName: "Farid" });
+    await saveTenancy(ctx, { portionId: "p1", tenant: "Farid", fields: ONLY_PHONE }, saves());
+    expect((await cardOf(ctx)).undoTakesDetails).toBeUndefined();
   });
 });
 
