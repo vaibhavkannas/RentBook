@@ -368,3 +368,10 @@ describe("a move-out date still to come", () => {
     );
   });
 });
+
+describe("Cancel move-out wording", () => {
+  it("says who stays and which date is removed", async () => {
+    const { cancelMoveOutText } = await import("@/lib/tenancy-view");
+    expect(cancelMoveOutText("Asha", "2027-03-15")).toBe("Asha stays. The move-out date 15 Mar 2027 is removed.");
+  });
+});

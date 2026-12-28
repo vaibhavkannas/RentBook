@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, TextArea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
@@ -54,6 +54,8 @@ type Props = {
   noticeShown?: boolean;
   /** The month the page was opened from. A move to another address keeps it, so the arrow back still leads there. */
   monthKey?: string | null;
+  /** A control that sits beside the button that opens the form (Cancel move-out, for a tenant whose date is still to come). */
+  aside?: ReactNode;
 };
 
 const OUTCOMES: Array<{ value: AdvanceStatus; label: string }> = [
@@ -80,6 +82,7 @@ export default function MoveOutForm({
   portionId,
   noticeShown = false,
   monthKey = null,
+  aside,
 }: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -150,19 +153,21 @@ export default function MoveOutForm({
   return (
     <>
       {!open ? (
-        <Button
-          ref={openButton}
-          variant="secondary"
-          className="mt-3"
-          onClick={() => {
-            setDraft(startDraft(target, initial));
-            setProblem(null);
-            setOpen(true);
-          }}
-          aria-label={`Move out ${tenant}`}
-        >
-          Move out
-        </Button>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <Button
+            ref={openButton}
+            variant="secondary"
+            onClick={() => {
+              setDraft(startDraft(target, initial));
+              setProblem(null);
+              setOpen(true);
+            }}
+            aria-label={`Move out ${tenant}`}
+          >
+            Move out
+          </Button>
+          {aside}
+        </div>
       ) : (
         <form
           noValidate

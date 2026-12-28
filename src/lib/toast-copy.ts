@@ -57,6 +57,9 @@ export function moveOutToastText(tenant: string, portion: string, moveOut: strin
   return `${who} ${portion} is vacant from ${formatMonthTitle(firstVacantMonth(moveOut))}.`;
 }
 
+/** After Cancel move-out: the tenant stays and no move-out date is left. */
+export const cancelMoveOutToastText = (tenant: string): string => `${tenant} stays. The move-out date is removed.`;
+
 /** A payment the sheet saved, as far as its toast is concerned. */
 type SavedPayment = {
   mode: "log" | "edit" | "new-tenant";

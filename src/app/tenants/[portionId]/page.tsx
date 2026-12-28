@@ -2,6 +2,7 @@ import { isWithdrawn } from "@/lib/domain/tenancy";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import LoadProblem from "@/components/LoadProblem";
+import CancelMoveOut from "@/components/CancelMoveOut";
 import MoveOutForm from "@/components/MoveOutForm";
 import TenancyForm from "@/components/TenancyForm";
 import { Card } from "@/components/ui/Card";
@@ -278,6 +279,19 @@ export default async function TenantsPage({
               initialNotes: current.notes,
             }}
             recorded={{ refund: current.refund, deductions: current.deductions }}
+            aside={
+              viewer.isOwner && current.moveOut !== "" ? (
+                <CancelMoveOut
+                  key={`cancel-move-out-${current.id}`}
+                  target={{ id: current.id, expectedUpdatedAt: current.updatedAt }}
+                  tenant={current.tenant}
+                  moveOut={current.moveOut}
+                  portionId={portion.id}
+                  noticeShown={changed}
+                  monthKey={monthKey}
+                />
+              ) : undefined
+            }
             initial={{ ...emptyMoveOutForm(today, current), ...(current.moveOut !== "" && { moveOut: current.moveOut }) }}
           />
         </Card>

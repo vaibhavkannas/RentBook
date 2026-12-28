@@ -13,11 +13,13 @@ import { headline } from "@/lib/setup-checks";
 import {
   DETAILS_SAVED_TOAST,
   logToastText,
+  cancelMoveOutToastText,
   moveOutToastText,
   newTenantToastText,
   replaceToastText,
   SETTINGS_SAVED_TOAST,
 } from "@/lib/toast-copy";
+import { cancelMoveOutText } from "@/lib/tenancy-view";
 import { SAVE_UNCONFIRMED } from "@/lib/request-copy";
 import { OFFLINE_REFRESH_MESSAGE } from "@/lib/safe-refresh";
 import { undoConfirmationText, undoToastText } from "@/lib/undo-copy";
@@ -1227,6 +1229,20 @@ const moveOut: Check = {
       await see(page.getByText(formatRupees(5000), { exact: true }), "the recorded Deductions on the card");
       await until("the Move out form closed and ready again", async () => (await page.getByRole("button", { name: "Move out Chitra" }).count()) === 1 && (await page.getByRole("button", { name: "Record move-out" }).count()) === 0);
     }
+    // Cancel move-out: the date goes, the tenant stays, and the form is usable again (a new date can be set).
+    const later = addDays(today, 90);
+    await tap(page.getByRole("button", { name: "Cancel move-out of Chitra" }), "Cancel move-out");
+    await see(page.getByText(cancelMoveOutText("Chitra", later), { exact: true }), "the Cancel move-out confirmation");
+    await tap(page.getByRole("button", { name: "Yes, Chitra stays" }), "Yes, Chitra stays");
+    await toast(page, cancelMoveOutToastText("Chitra"));
+    await until("the move-out date gone", async () => (await page.getByText(`Moves out ${formatDay(later)}`, { exact: true }).count()) === 0);
+    await until("Cancel move-out gone with the date", async () => (await page.getByRole("button", { name: "Cancel move-out of Chitra" }).count()) === 0);
+    await see(page.getByText("Move-out cancelled: Chitra stays.", { exact: true }), "the cancel in the History");
+    await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
+    await type(page.getByLabel("Move-out date"), addDays(today, 30), "a move-out date again after the cancel");
+    await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");
+    await toast(page, moveOutToastText("Chitra", P3, addDays(today, 30), today));
+    await until("the Move out form closed and ready again", async () => (await page.getByRole("button", { name: "Move out Chitra" }).count()) === 1 && (await page.getByRole("button", { name: "Record move-out" }).count()) === 0);
     await tap(page.getByRole("button", { name: "Move out Chitra" }), "Move out");
     await type(page.getByLabel("Move-out date"), today, "today as the move-out date");
     await tap(page.getByRole("button", { name: "Record move-out" }), "Record move-out");

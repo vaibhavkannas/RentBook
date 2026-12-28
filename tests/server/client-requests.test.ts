@@ -22,6 +22,7 @@ describe("the components that send requests to the server", () => {
   it("are found by reading the folder", () => {
     expect(TALKING).toEqual([
       "AddPortionSheet.tsx",
+      "CancelMoveOut.tsx",
       "MoveOutForm.tsx",
       "PaymentSheet.tsx",
       "PortionOrder.tsx",

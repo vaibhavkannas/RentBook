@@ -133,6 +133,11 @@ export function changeMoveOutHint(tenant: string, portion: string, moveOut: stri
   return `${tenant} is still there and moves out on ${formatDay(moveOut)}. Change the date if it moves; ${portion} shows as Vacant from the first month that starts on or after it. ${tenant} is listed under Past tenants from that day.`;
 }
 
+/** The one-tap confirmation of Cancel move-out: the tenant stays and the date goes. */
+export function cancelMoveOutText(tenant: string, moveOut: string): string {
+  return `${tenant} stays. The move-out date ${formatDay(moveOut)} is removed.`;
+}
+
 /** The line under the tenant's name while their move-out date has not come: "Moves out 15 Mar 2027". */
 export const movesOutText = (moveOut: string): string => `Moves out ${formatDay(moveOut)}`;
 
