@@ -312,6 +312,15 @@ describe("SHEET_ID (step 3)", () => {
     expect(one("sheet-id")).toMatchObject({ status: "ok", detail: "Set." });
   });
 
+  it("is still ok when the ID looks unusual, but says so: the link to the Sheet is then not shown", () => {
+    for (const value of ["short", "has a space in it 12345", "dots.in.the.id.123456"]) {
+      expect(one("sheet-id", { SHEET_ID: value }), value).toMatchObject({
+        status: "ok",
+        detail: "Set, but the ID looks unusual, so the Open Google Sheet link is not shown.",
+      });
+    }
+  });
+
   it("must be set", () => {
     for (const value of [undefined, "", " "]) {
       expect(one("sheet-id", { SHEET_ID: value })).toMatchObject({

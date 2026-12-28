@@ -2,8 +2,9 @@
 // Google does not let its Sheets be shown inside another page, so the app links to it and never embeds it.
 
 /**
- * What a Sheet's id looks like: letters, digits, hyphens and underscores, at least 10 of them. It is the same bar as the
- * Set up check for SHEET_ID (no whole address, no slash or colon), made strict enough to put in an address.
+ * What a Sheet's id looks like: letters, digits, hyphens and underscores, at least 10 of them. The Set up check for
+ * SHEET_ID is weaker: it refuses only a "/", a ":" or "docs.google.", so an odd id passes it (and Set up says the id looks
+ * unusual). This pattern is stricter, because the id is put in an address.
  */
 const SHEET_ID = /^[A-Za-z0-9_-]{10,100}$/;
 

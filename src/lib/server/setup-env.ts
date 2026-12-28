@@ -1,5 +1,6 @@
 import "server-only";
 import { getBrand } from "@/lib/brand";
+import { sheetUrl } from "@/lib/sheet-link";
 import type { Check, CheckStatus, SetupStep } from "@/lib/setup-checks";
 import { headerKey } from "@/lib/sheets/headers";
 import { DEFAULT_TAB_NAMES, TAB_VARIABLES } from "@/lib/sheets/tab-names";
@@ -171,6 +172,10 @@ function sheetIdCheck(env: Env): Check {
   }
   if (/[/:]|docs\.google\./i.test(value)) {
     return check("sheet-id", 3, title, "fail", "Looks like a whole address.", "Use only the part between /d/ and /edit.");
+  }
+  // Fine for the app (Google decides), but the link to the Sheet is only made from an id that looks like one.
+  if (sheetUrl(value) === null) {
+    return check("sheet-id", 3, title, "ok", "Set, but the ID looks unusual, so the Open Google Sheet link is not shown.");
   }
   return check("sheet-id", 3, title, "ok", "Set.");
 }
