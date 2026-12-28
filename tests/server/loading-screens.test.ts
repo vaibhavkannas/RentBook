@@ -208,7 +208,7 @@ describe("the Year loading screen", () => {
     expect(cards).toHaveLength(2);
     for (const card of cards) {
       expect(card).toMatch(/\bh-6\b/);
-      expect(card).toContain("grid grid-cols-6 gap-1.5");
+      expect(card).toContain("grid grid-cols-4 gap-1.5 min-[360px]:grid-cols-6");
       expect(card.match(/(?<![-\w])h-11\b/g)).toHaveLength(12);
     }
   });

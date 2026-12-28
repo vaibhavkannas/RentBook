@@ -511,6 +511,14 @@ const rowsAndChips: Check = {
   },
 };
 
+/** The Year screen's month cells narrower or lower than a thumb needs (44 px), as text; nothing when every one is big enough. */
+const SMALL_YEAR_CELLS = `(() => {
+  const small = [...document.querySelectorAll('ol[aria-label^="Months of"] > li')]
+    .map((cell) => cell.getBoundingClientRect())
+    .filter((box) => box.width < 44 || box.height < 44);
+  return small.length === 0 ? "" : small.length + " cells are smaller than 44 px, the first " + Math.round(small[0].width) + " by " + Math.round(small[0].height);
+})()`;
+
 /** What of the month screen's header and summary card does not fit its box, as text; nothing when all of it fits. */
 const MISFITS = `(() => {
   const found = [];
@@ -547,6 +555,11 @@ const narrowPhone: Check = {
         if (misfits !== "") throw new Error(`${address} at ${width} px: ${misfits}`);
         if (run.shots !== null) await page.screenshot({ path: path.join(run.shots, `narrow-${width}-${address.replace(/\W+/g, "")}.png`) });
       }
+      // The Year screen's cells stay big enough to tap.
+      await open(run, page, "/year");
+      const small = await page.evaluate<string>(SMALL_YEAR_CELLS);
+      if (small !== "") throw new Error(`/year at ${width} px: ${small}`);
+      if (run.shots !== null) await page.screenshot({ path: path.join(run.shots, `narrow-${width}-year.png`) });
       // Offline the age of the figures is a longer line.
       await open(run, page, "/");
       await context.setOffline(true);

@@ -71,7 +71,7 @@ function Portion({ row, year, currentKey }: { row: YearRow; year: number; curren
       <p className="mt-0.5 text-sm text-muted">
         {formatRupees(row.received)} of {formatRupees(row.due)}
       </p>
-      <ol aria-label={`Months of ${year}, ${row.name}`} className="mt-2 grid grid-cols-6 gap-1.5">
+      <ol aria-label={`Months of ${year}, ${row.name}`} className="mt-2 grid grid-cols-4 gap-1.5 min-[360px]:grid-cols-6">
         {row.cells.map((cell) => (
           <Month key={ymKey(cell.month)} cell={cell} portionName={row.name} currentKey={currentKey} />
         ))}

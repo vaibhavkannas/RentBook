@@ -214,7 +214,7 @@ describe("the Year page for the fixture year (2026, today 17 October)", () => {
     const cards = portionCards(html);
     expect(cards).toHaveLength(5);
     for (const card of cards) {
-      expect(card).toMatch(/<ol aria-label="Months of 2026[^"]*" class="mt-2 grid grid-cols-6 gap-1\.5">/);
+      expect(card).toMatch(/<ol aria-label="Months of 2026[^"]*" class="mt-2 grid grid-cols-4 gap-1\.5 min-\[360px\]:grid-cols-6">/);
       expect(cellsOf(card)).toHaveLength(12);
     }
   });

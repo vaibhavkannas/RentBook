@@ -42,7 +42,7 @@ export default function Loading() {
             <Card key={card}>
               <Skeleton className="h-6 w-44" />
               <Skeleton className="mt-0.5 h-5 w-40" />
-              <div className="mt-2 grid grid-cols-6 gap-1.5">
+              <div className="mt-2 grid grid-cols-4 gap-1.5 min-[360px]:grid-cols-6">
                 {Array.from({ length: 12 }, (_, month) => (
                   <Skeleton key={month} className="h-11" />
                 ))}
