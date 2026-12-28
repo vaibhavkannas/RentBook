@@ -79,15 +79,20 @@ export function findNextEntry(rows: ScheduleRow[], portionId: string, month: Yea
  * True when the portion's nearest entry after `month` is by `tenant`. That entry already has the payment
  * number that comes after the entry before `month`, so a payment logged in between would repeat it. An entry of someone else in
  * between means the counts do not meet: a new tenant starts again at 1.
+ *
+ * `fits` is the number the payment in between would get, given only when it continues the tenant's count (not a new tenant, not
+ * the start of a new cycle): a later entry with a strictly higher number was typed to fit it, and nothing repeats or runs back.
  */
 export function hasLaterEntryOfTenant(
   rows: ScheduleRow[],
   portionId: string,
   month: YearMonth,
   tenant: string,
+  fits?: number,
 ): boolean {
   const later = findNextEntry(rows, portionId, month);
-  return later !== null && sameTenantName(later.tenant, tenant);
+  if (later === null || !sameTenantName(later.tenant, tenant)) return false;
+  return fits === undefined || later.count <= fits;
 }
 
 /** The portion's entries from months strictly before `before`, newest month first, one per month (a month's lower row wins). */
@@ -246,7 +251,7 @@ export function deriveMonthView(
           ? summarize(current)
           : null,
       vacancy: null,
-      ...(!entry && next && hasLaterEntryOfTenant(rows, portion.id, month, next.tenant)
+      ...(!entry && next && hasLaterEntryOfTenant(rows, portion.id, month, next.tenant, next.startsNewCycle ? undefined : next.count)
         ? { logBlockedReason: LATER_ENTRY_LOG_REASON }
         : {}),
       // Only on the card of a switched-off portion (which is let in this month, so it is never vacant above).

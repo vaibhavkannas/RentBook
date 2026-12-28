@@ -630,9 +630,11 @@ async function logPaymentUnchecked(
     const entry = row.entries.get(portion.id);
     return entry != null && compareYm(row.month, input.month) <= 0 && sameTenantName(entry.tenant, tenant);
   });
+  // The number continues the one before it (not a New tenant, not the start of a new cycle): a later number above it fits.
+  const continuesCount = newTenant === undefined && !existing && prior != null && count > prior.count;
   const later = findNextEntry(loaded.rows, portion.id, input.month);
   const beforeTypedNumbers = !hadEntry && later !== null && later.count > count;
-  if (!keepsNumber && !beforeTypedNumbers && hasLaterEntryOfTenant(loaded.rows, portion.id, input.month, tenant)) {
+  if (!keepsNumber && !beforeTypedNumbers && hasLaterEntryOfTenant(loaded.rows, portion.id, input.month, tenant, continuesCount ? count : undefined)) {
     throw conflict(LATER_ENTRY_LOG_REASON);
   }
 

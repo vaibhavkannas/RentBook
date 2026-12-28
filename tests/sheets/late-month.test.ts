@@ -245,3 +245,49 @@ describe("the numbers in the Schedule never repeat or go back", () => {
     expect(refused).toBeGreaterThan(20);
   });
 });
+
+describe("a skipped month between numbers typed by hand that already fit", () => {
+  /** September is Asha 1, November was typed by hand with `later`, and October is blank. */
+  function gap(later: [string, number, number]) {
+    const ctx = setup(["Asha", 1, 12700]);
+    ctx.gateway.tabs.get("Schedule")![3].splice(1, 3, ...later);
+    return ctx;
+  }
+
+  it("is logged when the number it gets is below the later one of the same tenant", async () => {
+    const ctx = gap(["Asha", 3, 12700]);
+    expect((await cardOf(ctx, 10)).logBlockedReason).toBeUndefined();
+    expect((await log(ctx, 10)).entry).toMatchObject({ tenant: "Asha", count: 2 });
+    expect((await cardOf(ctx, 11)).entry).toMatchObject({ count: 3 });
+  });
+
+  it("is logged for each month of a longer gap while the numbers stay below the later one", async () => {
+    const ctx = setup(["Asha", 1, 12700]);
+    ctx.gateway.tabs.get("Schedule")![4].splice(1, 3, "Asha", 4, 12700);
+    expect((await log(ctx, 10)).entry.count).toBe(2);
+    expect((await log(ctx, 11)).entry.count).toBe(3);
+  });
+
+  it.each([
+    ["equal to", 2],
+    ["below", 1],
+  ])("is still refused when the later number is %s the one it would get", async (_what, laterCount) => {
+    const ctx = gap(["Asha", laterCount, 12700]);
+    await cardOf(ctx, 10); // reading creates the tabs that are missing
+    await expectRefused(ctx, 10);
+    expect((await cardOf(ctx, 10)).logBlockedReason).toBe(LATER_ENTRY_LOG_REASON);
+  });
+
+  it("is still refused for a New tenant of the same name, which starts at 1 in front of the later number", async () => {
+    const ctx = gap(["Asha", 3, 12700]);
+    await cardOf(ctx, 10);
+    await expectRefused(ctx, 10, { newTenantName: "Asha" });
+  });
+
+  it("is still refused when the number it would get starts a new cycle", async () => {
+    const ctx = setup(["Asha", CYCLE, 12700]);
+    ctx.gateway.tabs.get("Schedule")![3].splice(1, 3, "Asha", 3, 12700);
+    await cardOf(ctx, 10); // reading creates the tabs that are missing
+    await expectRefused(ctx, 10);
+  });
+});
