@@ -21,6 +21,8 @@ type Props = {
   tenant: string;
   /** The move-out date still to come, YYYY-MM-DD. */
   moveOut: string;
+  /** What the move-out recorded: Cancel leaves it, and the confirmation says so when there is any. */
+  recorded: { advanceStatus: string | null; refund: number | null; deductions: number | null };
   portionId: string;
   noticeShown?: boolean;
   monthKey?: string | null;
@@ -30,13 +32,16 @@ type Props = {
  * "Cancel move-out" for a tenant whose move-out date has not come yet (the owner's button, beside the date change): a plain
  * secondary button and a one-tap confirmation sheet. It only posts; the server decides whether the date can still be taken away.
  */
-export default function CancelMoveOut({ target, tenant, moveOut, portionId, noticeShown = false, monthKey = null }: Props) {
+export default function CancelMoveOut({ target, tenant, moveOut, recorded, portionId, noticeShown = false, monthKey = null }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const keep = useRef<HTMLButtonElement>(null);
+
+  // The Cancel button goes with the date: focus goes to the Move out button that stays.
+  const moveOutButton = () => Array.from(document.querySelectorAll<HTMLElement>("button")).find((b) => b.getAttribute("aria-label") === `Move out ${tenant}`) ?? null;
 
   async function cancel() {
     if (busy) return;
@@ -68,18 +73,18 @@ export default function CancelMoveOut({ target, tenant, moveOut, portionId, noti
         Cancel move-out
       </Button>
       {open && (
-        <Sheet labelledBy="cancel-move-out-title" describedBy="cancel-move-out-text" onClose={() => setOpen(false)} canClose={!busy} closeOnBackdrop={false} initialFocus={keep}>
+        <Sheet returnFocus={moveOutButton} labelledBy="cancel-move-out-title" describedBy="cancel-move-out-text" onClose={() => setOpen(false)} canClose={!busy} closeOnBackdrop={false} initialFocus={keep}>
           <h2 id="cancel-move-out-title" className="break-words text-lg font-semibold">
             Cancel the move-out?
           </h2>
           <p id="cancel-move-out-text" className="mt-3 break-words text-sm">
-            {cancelMoveOutText(tenant, moveOut)}
+            {cancelMoveOutText(tenant, moveOut, recorded)}
           </p>
           <LiveNotice tone="danger" className="mt-3">
             {problem}
           </LiveNotice>
           <div className="mt-4 space-y-3">
-            <Button size="lg" className="w-full" onClick={() => void cancel()} pending={busy} pendingLabel="Saving…">
+            <Button size="lg" className="h-auto min-h-12 w-full whitespace-normal py-3 [overflow-wrap:anywhere]" onClick={() => void cancel()} pending={busy} pendingLabel="Saving…">
               Yes, {tenant} stays
             </Button>
             <Button ref={keep} variant="quiet" className="w-full" onClick={() => setOpen(false)} disabled={busy}>

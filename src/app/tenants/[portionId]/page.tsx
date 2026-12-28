@@ -286,6 +286,7 @@ export default async function TenantsPage({
                   target={{ id: current.id, expectedUpdatedAt: current.updatedAt }}
                   tenant={current.tenant}
                   moveOut={current.moveOut}
+                  recorded={{ advanceStatus: current.advanceStatus, refund: current.refund, deductions: current.deductions }}
                   portionId={portion.id}
                   noticeShown={changed}
                   monthKey={monthKey}

@@ -19,12 +19,12 @@ import {
   replaceToastText,
   SETTINGS_SAVED_TOAST,
 } from "@/lib/toast-copy";
-import { cancelMoveOutText } from "@/lib/tenancy-view";
+import { CANCEL_MOVE_OUT_KEPT_NOTE, cancelMoveOutText } from "@/lib/tenancy-view";
 import { SAVE_UNCONFIRMED } from "@/lib/request-copy";
 import { OFFLINE_REFRESH_MESSAGE } from "@/lib/safe-refresh";
 import { undoConfirmationText, undoToastText } from "@/lib/undo-copy";
 import { CONFIG_FAULT_MESSAGE, LONG_PORTION, LONG_TENANT, PORTION_NAMES } from "../../tests/support/names";
-import { isPlainActivityAddress, leaked, scriptsWithoutNonce, sheetAddress, withoutSheetLink, type PwContext, type PwLocator, type PwPage } from "./helpers";
+import { PHONE, isPlainActivityAddress, leaked, scriptsWithoutNonce, sheetAddress, withoutSheetLink, type PwContext, type PwLocator, type PwPage } from "./helpers";
 
 /**
  * The checks of the end-to-end run, and what they are given: the sweep (every page, as the owner and as a member, light and
@@ -1232,9 +1232,32 @@ const moveOut: Check = {
     // Cancel move-out: the date goes, the tenant stays, and the form is usable again (a new date can be set).
     const later = addDays(today, 90);
     await tap(page.getByRole("button", { name: "Cancel move-out of Chitra" }), "Cancel move-out");
-    await see(page.getByText(cancelMoveOutText("Chitra", later), { exact: true }), "the Cancel move-out confirmation");
+    // The move-out above recorded a refund and deductions: the confirmation says they stay.
+    await see(page.getByText(cancelMoveOutText("Chitra", later, { advanceStatus: null, refund: 15000, deductions: 5000 }), { exact: true }), "the Cancel move-out confirmation");
+    await see(page.getByText(CANCEL_MOVE_OUT_KEPT_NOTE), "the recorded amounts stay, said in the confirmation");
+    // The longest tenant name in the confirm button wraps: nothing is cut off, at 390 and 320 px.
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const cut = await page.evaluate<string>(`(() => {
+        let b = [...document.querySelectorAll("button")].find((x) => x.textContent === "Yes, Chitra stays");
+        const own = b;
+        b = own.cloneNode(false);
+        b.textContent = "Yes, ${LONG_TENANT} stays";
+        own.parentElement.insertBefore(b, own);
+        const r = b.getBoundingClientRect();
+        const out = [];
+        if (b.scrollWidth > b.clientWidth + 1) out.push("the label is cut at the sides");
+        if (r.left < 0 || r.right > innerWidth) out.push("the button runs off the screen");
+        if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
+        b.remove();
+        return out.join("; ");
+      })()`);
+      if (cut !== "") throw new Error(`The Cancel move-out confirm button with the longest name at ${width} px: ${cut}`);
+    }
+    await page.setViewportSize({ width: PHONE.width, height: PHONE.height });
     await tap(page.getByRole("button", { name: "Yes, Chitra stays" }), "Yes, Chitra stays");
     await toast(page, cancelMoveOutToastText("Chitra"));
+    await until("keyboard focus is on a control, not on the page body", () => page.evaluate<boolean>(`document.activeElement !== null && document.activeElement.tagName !== "BODY"`));
     await until("the move-out date gone", async () => (await page.getByText(`Moves out ${formatDay(later)}`, { exact: true }).count()) === 0);
     await until("Cancel move-out gone with the date", async () => (await page.getByRole("button", { name: "Cancel move-out of Chitra" }).count()) === 0);
     await see(page.getByText("Move-out cancelled: Chitra stays.", { exact: true }), "the cancel in the History");

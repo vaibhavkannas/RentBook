@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import { getSettings, getSnapshot, type SheetsContext } from "@/lib/sheets/service";
 import { TENANCY_LOG_TAB } from "@/lib/sheets/tenancy-log-store";
 import { cancelMoveOut, getPortionTenants, moveOutTenancy, saveTenancy } from "@/lib/sheets/tenancy-service";
+import { moveOutWithoutDetails } from "@/lib/sheets/tenancy-service";
 import { appendTenancy, readTenancies } from "@/lib/sheets/tenants-store";
 import { FakeGateway } from "../support/fake-gateway";
 import { baseSchedule, TOTAL_HEADER } from "../support/fixtures";
@@ -123,5 +124,31 @@ describe("cancelMoveOut", () => {
       expect({ ...a, cards: [] }).toEqual({ ...b, cards: [] });
     }
     expect(deriveMonthView(after.rows, after.portions, { year: 2026, month: 10 }, after.tenancies, [], undefined, "2026-10-07").cards[0].tenancy).not.toBeNull();
+  });
+
+  it("refuses a switched-off portion, with a plain message, and writes nothing", async () => {
+    const { fake, ctx, tenancy } = await leaving();
+    const settings = [...fake.tabs.entries()].find(([, grid]) => String(grid[0]?.[0]).toLowerCase().includes("portion") && grid[1]?.[0] === "p1");
+    expect(settings).toBeDefined();
+    const grid = settings![1];
+    const col = grid[0].findIndex((h) => String(h).toLowerCase() === "active");
+    expect(col).toBeGreaterThan(-1);
+    grid[1][col] = "No";
+    const error = await refused(() => cancel(ctx, tenancy));
+    expect(error.code).toBe("conflict");
+    expect(error.message).toContain("is switched off in Portion settings. Switch the portion on first.");
+    expect((await readTenancies(ctx.gateway))[0].moveOut).toBe("2027-03-15");
+  });
+
+  it("says honestly that a tenant moved out without details cannot be cancelled here, for a date still to come", async () => {
+    const fake = new FakeGateway({ Schedule: baseSchedule() });
+    const ctx: SheetsContext = { gateway: fake, scheduleTab: "Schedule", totalHeader: TOTAL_HEADER };
+    await getSettings(ctx);
+    const { tenancy } = await moveOutWithoutDetails(ctx, { portionId: "p1", tenant: "Asha", moveOut: "2027-03-15" }, { now: SET_AT, updatedBy: OWNER });
+    const error = await refused(() => cancel(ctx, tenancy));
+    expect(error.code).toBe("conflict");
+    expect(error.message).toContain("has no details on file, so the date cannot be cancelled here");
+    expect(error.message).toContain("Clear the Move-out cell in the Sheet");
+    expect((await readTenancies(ctx.gateway))[0].moveOut).toBe("2027-03-15");
   });
 });

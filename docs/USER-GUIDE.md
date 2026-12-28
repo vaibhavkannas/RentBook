@@ -26,7 +26,7 @@ If the month already has a payment, RentBook says so and offers **Replace amount
 
 ## Tenant details and moving out
 
-In each opened line, **Details** (or **Add details**, when none are saved) opens the tenant page: phone, move-in date, agreement end, advance and notes. **Edit** changes them and **Save details** saves them. **Move out** records the day the tenant leaves, even one to come, and what happened to the advance; tap **Record move-out** to save. The owner can **Cancel move-out** while it is still to come. From the month after the move-out (or that month, if the tenant left on the 1st) the portion shows **Vacant**, and stays so until you add someone with **New tenant**. Past tenants follow from that day.
+In each opened line, **Details** (or **Add details**, when none are saved) opens the tenant page: phone, move-in date, agreement end, advance and notes. **Edit** changes them and **Save details** saves them. **Move out** records the day the tenant leaves, even one to come, and what happened to the advance; tap **Record move-out** to save. The owner can **Cancel move-out** (details on file) while it is still to come. From the month after the move-out (or that month, if the tenant left on the 1st) the portion shows **Vacant**, and stays so until you add someone with **New tenant**. Past tenants follow from that day.
 
 **History** lists every change made in the app to a tenant's details, newest first, with who made it and when. A phone number or a note is only said to have changed. Changes typed straight into the Sheet are not listed.
 
@@ -40,7 +40,7 @@ These three are under **More**, and only read your Sheet.
 
 **Overdue rent** lists who owes what, the most owed first, with each month behind it as a red chip you tap to open that month. Rent is due on the 1st and counts as overdue from the 6th, five days later. Only the current tenant counts. A month is overdue only when no payment is recorded for it, and it then owes the usual rent. A month with any payment recorded is never overdue, even if the amount is not the usual rent. Vacant months, months paid ahead and the advance are never counted. A tenant who has left keeps showing until you record the move-out.
 
-**Year at a glance** shows each portion's twelve months of a year as a grid, with what was received against what was due. A key under the summary says what each mark means (**Paid**, **Unpaid**, **Vacant**, **Not due yet**); a month with a payment recorded is **Paid** whatever the amount. 
+**Year at a glance** shows each portion's twelve months of a year as a grid, with what was received against what was due. A key explains each mark (**Paid**, **Unpaid**, **Vacant**, **Not due yet**); a month with a payment recorded is **Paid** whatever the amount. Tap a month to open it.
 
 **Agreements and hikes** lists agreements that have ended or end within 60 days, and rent increases coming within the next 2 months. A hike comes with the first payment of a new cycle, so the screen works it out from the count, the portion's cycle length and the rent of the cycle (its first payment). It lists none for a portion whose count never resets, whose hike is 0%, or that is vacant. The app sends no reminders: look here.
 

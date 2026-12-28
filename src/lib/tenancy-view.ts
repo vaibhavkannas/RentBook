@@ -134,9 +134,21 @@ export function changeMoveOutHint(tenant: string, portion: string, moveOut: stri
 }
 
 /** The one-tap confirmation of Cancel move-out: the tenant stays and the date goes. */
-export function cancelMoveOutText(tenant: string, moveOut: string): string {
-  return `${tenant} stays. The move-out date ${formatDay(moveOut)} is removed.`;
+export function cancelMoveOutText(
+  tenant: string,
+  moveOut: string,
+  recorded?: { advanceStatus: string | null; refund: number | null; deductions: number | null },
+): string {
+  const base = `${tenant} stays. The move-out date ${formatDay(moveOut)} is removed.`;
+  const kept =
+    recorded !== undefined &&
+    ((recorded.advanceStatus !== null && recorded.advanceStatus !== "Held") || (recorded.refund ?? 0) > 0 || (recorded.deductions ?? 0) > 0);
+  return kept ? `${base} ${CANCEL_MOVE_OUT_KEPT_NOTE}` : base;
 }
+
+/** Added to the Cancel move-out confirmation when the move-out already recorded an advance outcome, a refund or deductions. */
+export const CANCEL_MOVE_OUT_KEPT_NOTE =
+  "The advance outcome and the refund and deductions already recorded stay as they are; change them in the Sheet if the money was not paid.";
 
 /** The line under the tenant's name while their move-out date has not come: "Moves out 15 Mar 2027". */
 export const movesOutText = (moveOut: string): string => `Moves out ${formatDay(moveOut)}`;

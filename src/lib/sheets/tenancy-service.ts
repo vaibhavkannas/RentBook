@@ -408,7 +408,15 @@ async function cancelMoveOutUnchecked(
   if (found !== undefined && found.moveOut === "") {
     throw conflict(`${found.tenant} has no move-out date to cancel. ${reloadThen("check the details")}`);
   }
+  // A tenant moved out with no details on file has no Move-in, so the app does not treat a future date of theirs as a leaving tenant.
+  if (found !== undefined && found.moveOut > todayIso(stamp.now) && !isValidIsoDay(found.moveIn)) {
+    throw conflict(`${found.tenant} has no details on file, so the date cannot be cancelled here. Clear the Move-out cell in the Sheet.`);
+  }
   const stored = requireOpenTenancy(snapshot, input.id, todayIso(stamp.now));
+  const portion = requirePortion(snapshot, stored.portionId);
+  if (portion.inactive) {
+    throw conflict(`${portion.name} is switched off in Portion settings. Switch the portion on first.`);
+  }
   requireSeen(stored, input.expectedUpdatedAt);
 
   const stayed: Tenancy = { ...stored, moveOut: "", updatedBy: stamp.updatedBy, updatedAt: stamp.now.toISOString() };

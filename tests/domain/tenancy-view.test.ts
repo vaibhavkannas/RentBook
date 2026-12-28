@@ -374,4 +374,21 @@ describe("Cancel move-out wording", () => {
     const { cancelMoveOutText } = await import("@/lib/tenancy-view");
     expect(cancelMoveOutText("Asha", "2027-03-15")).toBe("Asha stays. The move-out date 15 Mar 2027 is removed.");
   });
+
+  it("adds one sentence only when an advance outcome other than Held, a refund or deductions is recorded", async () => {
+    const { cancelMoveOutText, CANCEL_MOVE_OUT_KEPT_NOTE } = await import("@/lib/tenancy-view");
+    const base = "Asha stays. The move-out date 15 Mar 2027 is removed.";
+    const note = "The advance outcome and the refund and deductions already recorded stay as they are; change them in the Sheet if the money was not paid.";
+    expect(CANCEL_MOVE_OUT_KEPT_NOTE).toBe(note);
+    for (const recorded of [
+      { advanceStatus: "Held", refund: null, deductions: null },
+      { advanceStatus: null, refund: null, deductions: null },
+      { advanceStatus: "Held", refund: 0, deductions: 0 },
+    ]) expect(cancelMoveOutText("Asha", "2027-03-15", recorded)).toBe(base);
+    for (const recorded of [
+      { advanceStatus: "Refunded", refund: null, deductions: null },
+      { advanceStatus: "Held", refund: 5000, deductions: null },
+      { advanceStatus: "Held", refund: null, deductions: 1500 },
+    ]) expect(cancelMoveOutText("Asha", "2027-03-15", recorded)).toBe(`${base} ${note}`);
+  });
 });
