@@ -71,7 +71,7 @@ afterEach(() => log.mockRestore());
 describe("pages and the write-time cookie", () => {
   it("the month view is loaded for the signed-in person", async () => {
     await render(Home({ searchParams: Promise.resolve({ month: "2026-10" }) }));
-    expect(mocks.loadMonthView).toHaveBeenCalledWith(expect.anything(), { year: 2026, month: 10 }, "owner@example.com");
+    expect(mocks.loadMonthView).toHaveBeenCalledWith(expect.anything(), { year: 2026, month: 10 }, "owner@example.com", expect.any(Date));
   });
 
   it("the Activity page asks for data no older than the person's own last write", async () => {

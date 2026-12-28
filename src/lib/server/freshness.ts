@@ -54,8 +54,8 @@ export async function readWrittenAt(email: string, now = Date.now()): Promise<nu
 }
 
 /** The month view for a page, never older than this person's own last change to the Sheet. */
-export async function loadMonthView(ctx: SheetsContext, month: YearMonth, email: string): Promise<MonthView> {
-  return getMonthView(ctx, month, { minFetchedAt: await readWrittenAt(email) });
+export async function loadMonthView(ctx: SheetsContext, month: YearMonth, email: string, now?: Date): Promise<MonthView> {
+  return getMonthView(ctx, month, { minFetchedAt: await readWrittenAt(email), ...(now ? { now } : {}) });
 }
 
 /**

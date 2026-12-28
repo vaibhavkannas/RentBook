@@ -38,7 +38,7 @@ export default async function Home({
   let problem: string | null = null;
   let setupHref: string | undefined;
   try {
-    view = await loadMonthView(getSheetsContext(), month, viewer.email);
+    view = await loadMonthView(getSheetsContext(), month, viewer.email, now);
   } catch (error) {
     problem = problemMessage(error, viewer);
     setupHref = setupHrefFor(error, viewer, ymKey(month));
@@ -55,10 +55,10 @@ export default async function Home({
     try {
       const snapshot = await loadPageSnapshot(getSheetsContext(), viewer.email);
       const keys = monthWindow(current, month);
-      views = windowViews(snapshot, keys, view);
+      views = windowViews({ ...snapshot, today: todayIso(now) }, keys, view);
       // The cards of first payments say what undoing them would do, which the two logs tell (read only then).
       if (viewsNeedUndoFacts(Object.values(views), snapshot.tenancies)) {
-        views = windowViews({ ...snapshot, undoFacts: await getUndoFacts(getSheetsContext()) }, keys, view);
+        views = windowViews({ ...snapshot, today: todayIso(now), undoFacts: await getUndoFacts(getSheetsContext()) }, keys, view);
       }
       attention = attentionFor(snapshot, todayIso(now), ymKey(current));
     } catch (error) {

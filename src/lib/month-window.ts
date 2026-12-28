@@ -28,7 +28,7 @@ export function canSwitchHere(views: Readonly<Record<string, unknown>>, key: str
 }
 
 /** The part of a snapshot a month view is derived from. */
-type ViewSource = { rows: ScheduleRow[]; portions: PortionConfig[]; tenancies: Tenancy[]; cellsToFix?: CellToFix[]; undoFacts?: UndoFacts };
+type ViewSource = { rows: ScheduleRow[]; portions: PortionConfig[]; tenancies: Tenancy[]; cellsToFix?: CellToFix[]; undoFacts?: UndoFacts; today?: string };
 
 /**
  * The view of every month in `keys`, from one snapshot. `handed` is a view the page already has for one of them (the
@@ -40,7 +40,7 @@ export function windowViews(source: ViewSource, keys: readonly string[], handed?
     views[key] =
       handed && ymKey(handed.month) === key
         ? handed
-        : deriveMonthView(source.rows, source.portions, parseYmKey(key)!, source.tenancies, source.cellsToFix, source.undoFacts);
+        : deriveMonthView(source.rows, source.portions, parseYmKey(key)!, source.tenancies, source.cellsToFix, source.undoFacts, source.today);
   }
   return views;
 }

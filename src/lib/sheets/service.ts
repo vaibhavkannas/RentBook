@@ -221,13 +221,14 @@ export async function getSnapshot(ctx: SheetsContext, options: { minFetchedAt?: 
 export async function getMonthView(
   ctx: SheetsContext,
   month: YearMonth,
-  options: { minFetchedAt?: number } = {},
+  options: { minFetchedAt?: number; now?: Date } = {},
 ): Promise<MonthView> {
   const { portions, rows, tenancies, cellsToFix } = await getSnapshot(ctx, options);
-  const view = deriveMonthView(rows, portions, month, tenancies, cellsToFix);
+  const today = todayIso(options.now ?? new Date());
+  const view = deriveMonthView(rows, portions, month, tenancies, cellsToFix, undefined, today);
   // A first payment's card says what undoing it would do, which the two logs tell: they are read only for such a card.
   return viewsNeedUndoFacts([view], tenancies)
-    ? deriveMonthView(rows, portions, month, tenancies, cellsToFix, await getUndoFacts(ctx, options))
+    ? deriveMonthView(rows, portions, month, tenancies, cellsToFix, await getUndoFacts(ctx, options), today)
     : view;
 }
 

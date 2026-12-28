@@ -1,6 +1,6 @@
 import { nextCount, startsNewCycle, suggestAmount, sumAmounts } from "./rent-rules";
 import { formatMonthTitle } from "@/lib/format";
-import { currentTenancy, sameTenantName, summarize, withdrawnMoveOut, type Tenancy } from "./tenancy";
+import { currentTenancy, leavingTenancy, sameTenantName, summarize, withdrawnMoveOut, type Tenancy } from "./tenancy";
 import type {
   CellToFix,
   MonthView,
@@ -217,6 +217,11 @@ export function monthTotals(cards: PortionCard[]): Pick<MonthView, "received" | 
   };
 }
 
+/**
+ * `today` (YYYY-MM-DD, India time) is given only where the real month screen is built: with it, a tenant whose Move-out date has not
+ * come yet keeps their details on the card, by the rule the tenant page uses for its current tenant (`leavingTenancy`, matched to
+ * the tenant the Schedule's latest entry names). Without it the card is as it always was. Nothing else about the card depends on it.
+ */
 export function deriveMonthView(
   rows: ScheduleRow[],
   portions: PortionConfig[],
@@ -224,6 +229,7 @@ export function deriveMonthView(
   tenancies: Tenancy[] = [],
   cellsToFix: readonly CellToFix[] = [],
   facts: UndoFacts = NO_UNDO_FACTS,
+  today?: string,
 ): MonthView {
   // A switched-off portion is on the screen in a month it has an entry for (its history) and in any month it is still let in, by
   // the vacancy rule (its tenant has not moved out), so switching it off, or switching it off by hand, can never hide rent that
@@ -277,7 +283,9 @@ export function deriveMonthView(
     const reference = rentReference(entry, next);
     // Details are shown only for the tenant the card shows, so they never outlive a change of tenant.
     const name = entry?.tenant ?? next?.tenant;
-    const current = currentTenancy(tenancies, portion.id);
+    const current =
+      currentTenancy(tenancies, portion.id) ??
+      (today === undefined ? null : leavingTenancy(tenancies, portion.id, today, findLatestEntry(rows, portion.id)?.tenant || null));
     const summary = current && name !== undefined && sameTenantName(current.tenant, name) ? summarize(current) : null;
     // Why this month cannot be logged on the card: the same two refusals the server makes (see logPayment and ensureMonthRow).
     const logBlocked =
